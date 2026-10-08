@@ -1,0 +1,27 @@
+# Secrets
+.env
+*.key
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Runtime
+logs/
+data/
+payloads/
+quarantine/
+
+# Database
+postgres-data/
+
+# Grafana
+grafana-data/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
