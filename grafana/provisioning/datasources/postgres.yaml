@@ -1,0 +1,19 @@
+apiVersion: 1
+
+datasources:
+  - name: PostgreSQL-MIEL
+    uid: miel-postgres
+    type: postgres
+    access: proxy
+    url: postgres:5432
+    user: grafana_ro
+    isDefault: true
+
+    jsonData:
+      database: $POSTGRES_DB
+      sslmode: disable
+
+    secureJsonData:
+      password: $GRAFANA_RO_PASSWORD
+
+    editable: false
