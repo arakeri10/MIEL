@@ -1,0 +1,43 @@
+name: CI Pipeline
+
+on:
+  pull_request:
+    paths: ["pipeline/**", ".github/workflows/ci-pipeline.yml"]
+  push:
+    branches: [main]
+    paths: ["pipeline/**", ".github/workflows/ci-pipeline.yml"]
+
+jobs:
+  ruff:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Vérifier la qualité du code (lint)
+        uses: astral-sh/ruff-action@v4
+        with:
+          args: "check"
+          src: "pipeline"
+
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Installer Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip 
+          cache-dependency-path: pipeline/requirements.txt
+
+      - name: Installer les dépendances
+        run: pip install -r pipeline/requirements.txt pytest
+
+      - name: Lancer les tests unitaires
+        run: pytest pipeline/tests/unit
+        env:
+          PYTHONPATH: pipeline/src
