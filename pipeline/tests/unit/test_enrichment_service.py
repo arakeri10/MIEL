@@ -1,7 +1,10 @@
 import pytest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from miel.enrichment.service import enrich_observable
+from miel.enrichment.service import (
+    enrich_observable,
+    initialize_clients,
+)
 
 
 def test_ip_is_sent_to_both_providers():
@@ -76,3 +79,38 @@ def test_unsupported_type_raises_value_error():
             abuseipdb=Mock(),
             virustotal=Mock(),
         )
+
+def test_clients_initialized_once_and_reused(monkeypatch):
+    monkeypatch.setenv("ABUSEIPDB_API_KEY", "test-abuse-key")
+    monkeypatch.setenv("VT_API_KEY", "test-vt-key")
+    monkeypatch.setenv("ENRICHMENT_TIMEOUT_SECONDS", "15")
+
+    with (
+        patch("miel.enrichment.service.load_dotenv") as load_env,
+        patch("miel.enrichment.service.AbuseIPDBClient") as abuse_class,
+        patch("miel.enrichment.service.VirusTotalClient") as vt_class,
+    ):
+        abuseipdb, virustotal = initialize_clients()
+
+        enrich_observable(
+            1, "ip", "203.0.113.10", abuseipdb, virustotal
+        )
+
+        enrich_observable(
+            2, "ip", "203.0.113.20", abuseipdb, virustotal
+        )
+
+        load_env.assert_called_once()
+
+        abuse_class.assert_called_once_with(
+            api_key="test-abuse-key",
+            timeout=15.0,
+        )
+
+        vt_class.assert_called_once_with(
+            api_key="test-vt-key",
+            timeout=15.0,
+        )
+
+        assert abuseipdb.check_ip.call_count == 2
+        assert virustotal.check_ip.call_count == 2

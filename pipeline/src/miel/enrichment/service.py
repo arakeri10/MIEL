@@ -1,7 +1,33 @@
+import os
+
+from dotenv import load_dotenv
+
 from miel.enrichment.providers import (
     AbuseIPDBClient,
     VirusTotalClient,
 )
+def initialize_clients():
+    load_dotenv()
+
+    timeout = float(
+        os.getenv("ENRICHMENT_TIMEOUT_SECONDS", "15")
+    )
+
+    if timeout <= 0:
+        raise ValueError("Timeout must be greater than zero")
+
+    abuseipdb = AbuseIPDBClient(
+        api_key=os.getenv("ABUSEIPDB_API_KEY"),
+        timeout=timeout,
+    )
+
+    virustotal = VirusTotalClient(
+        api_key=os.getenv("VT_API_KEY")
+        or os.getenv("VIRUSTOTAL_API_KEY"),
+        timeout=timeout,
+    )
+
+    return abuseipdb, virustotal
 
 def enrich_observable(
     observable_id: int,
