@@ -2,10 +2,9 @@ import os
 
 from dotenv import load_dotenv
 
-from miel.enrichment.providers import (
-    AbuseIPDBClient,
-    VirusTotalClient,
-)
+from abuseipdb import AbuseIPDBClient
+from virustotal import VirusTotalClient
+
 def initialize_clients():
     load_dotenv()
 

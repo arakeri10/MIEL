@@ -1,6 +1,5 @@
 from unittest.mock import Mock
-
-from miel.enrichment.providers import AbuseIPDBClient
+from abuseipdb import AbuseIPDBClient
 
 
 def test_check_ip_returns_normalized_data():

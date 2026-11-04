@@ -1,7 +1,7 @@
 import pytest
 from unittest.mock import Mock, patch
 
-from miel.enrichment.service import (
+from enrichment import (
     enrich_observable,
     initialize_clients,
 )
@@ -86,9 +86,9 @@ def test_clients_initialized_once_and_reused(monkeypatch):
     monkeypatch.setenv("ENRICHMENT_TIMEOUT_SECONDS", "15")
 
     with (
-        patch("miel.enrichment.service.load_dotenv") as load_env,
-        patch("miel.enrichment.service.AbuseIPDBClient") as abuse_class,
-        patch("miel.enrichment.service.VirusTotalClient") as vt_class,
+    patch("enrichment.load_dotenv") as load_env,
+    patch("enrichment.AbuseIPDBClient") as abuse_class,
+    patch("enrichment.VirusTotalClient") as vt_class,
     ):
         abuseipdb, virustotal = initialize_clients()
 

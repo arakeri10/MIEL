@@ -1,6 +1,5 @@
 from unittest.mock import Mock
-
-from miel.enrichment.providers import VirusTotalClient
+from virustotal import VirusTotalClient
 
 
 def test_check_ip_returns_normalized_data():
