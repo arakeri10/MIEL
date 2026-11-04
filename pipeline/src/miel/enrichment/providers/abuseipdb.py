@@ -1,108 +1,157 @@
-import os
-
+from datetime import datetime, timezone
 
 import requests
-from dotenv import load_dotenv
-
-load_dotenv()
 
 
 API_URL = "https://api.abuseipdb.com/api/v2/check"
-TIMEOUT = (5, 15)
 
 
-def check_ip(ip_address: str, max_age_days: int = 90) -> dict:
-    """
-    Interroge AbuseIPDB pour obtenir la réputation d'une adresse IP.
-    """
+def _utc_now() -> str:
+    return (
+        datetime.now(timezone.utc)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
 
-    api_key = os.getenv("ABUSEIPDB_API_KEY")
 
-    if not api_key:
+class AbuseIPDBClient:
+    def __init__(
+        self,
+        api_key: str | None,
+        timeout: float = 15,
+        session: requests.Session | None = None,
+    ):
+        self.api_key = api_key
+        self.timeout = timeout
+        self.session = session or requests.Session()
+
+        if api_key:
+            self.session.headers.update({
+                "Accept": "application/json",
+                "Key": api_key,
+            })
+
+    def _result(
+        self,
+        observable_id: int,
+        status: str,
+        requested_at: str,
+        data: dict | None = None,
+        error: str | None = None,
+    ) -> dict:
         return {
+            "observable_id": observable_id,
             "provider": "abuseipdb",
-            "observable_type": "ip",
-            "observable": ip_address,
-            "state": "pending",
-            "error": "missing_api_key",
+            "status": status,
+            "requested_at": requested_at,
+            "completed_at": _utc_now(),
+            "data": data or {},
+            "error": error,
+            "cache_hit": False,
         }
 
-    headers = {
-        "Accept": "application/json",
-        "Key": api_key,
-    }
+    def check_ip(
+        self,
+        observable_id: int,
+        ip_address: str,
+        max_age_days: int = 90,
+    ) -> dict:
+        """
+        Checks the reputation of an IP address with AbuseIPDB.
+        """
 
-    params = {
-        "ipAddress": ip_address,
-        "maxAgeInDays": max_age_days,
-    }
+        requested_at = _utc_now()
 
-    try:
-        response = requests.get(
-            API_URL,
-            headers=headers,
-            params=params,
-            timeout=TIMEOUT,
-        )
+        if not self.api_key:
+            return self._result(
+                observable_id=observable_id,
+                status="error",
+                requested_at=requested_at,
+                error="missing_api_key",
+            )
 
-        if response.status_code == 429:
-            return {
-                "provider": "abuseipdb",
-                "observable_type": "ip",
-                "observable": ip_address,
-                "state": "quota_reached",
-            }
-
-        if response.status_code in (401, 403):
-            return {
-                "provider": "abuseipdb",
-                "observable_type": "ip",
-                "observable": ip_address,
-                "state": "error",
-                "error": "invalid_api_key",
-            }
-
-        if response.status_code in (400, 422):
-            return {
-                "provider": "abuseipdb",
-                "observable_type": "ip",
-                "observable": ip_address,
-                "state": "error",
-                "error": "invalid_ip_address",
-            }
-
-        response.raise_for_status()
-
-        data = response.json()["data"]
-
-        return {
-            "provider": "abuseipdb",
-            "observable_type": "ip",
-            "observable": ip_address,
-            "state": "enriched",
-            "abuse_score": data.get("abuseConfidenceScore", 0),
-            "total_reports": data.get("totalReports", 0),
-            "country_code": data.get("countryCode"),
-            "isp": data.get("isp"),
-            "usage_type": data.get("usageType"),
-            "domain": data.get("domain"),
-            "last_reported_at": data.get("lastReportedAt"),
+        params = {
+            "ipAddress": ip_address,
+            "maxAgeInDays": max_age_days,
         }
 
-    except requests.Timeout:
-        return {
-            "provider": "abuseipdb",
-            "observable_type": "ip",
-            "observable": ip_address,
-            "state": "pending",
-            "error": "timeout",
-        }
+        try:
+            response = self.session.get(
+                API_URL,
+                params=params,
+                timeout=self.timeout,
+            )
 
-    except requests.RequestException as error:
-        return {
-            "provider": "abuseipdb",
-            "observable_type": "ip",
-            "observable": ip_address,
-            "state": "pending",
-            "error": str(error),
-        }
+            if response.status_code == 429:
+                return self._result(
+                    observable_id,
+                    "quota_reached",
+                    requested_at,
+                    error="quota_reached",
+                )
+
+            if response.status_code in (401, 403):
+                return self._result(
+                    observable_id,
+                    "error",
+                    requested_at,
+                    error="invalid_api_key",
+                )
+
+            if response.status_code in (400, 422):
+                return self._result(
+                    observable_id,
+                    "error",
+                    requested_at,
+                    error="invalid_ip_address",
+                )
+
+            response.raise_for_status()
+
+            payload = response.json()
+            data = payload.get("data")
+
+            if not isinstance(data, dict):
+                return self._result(
+                    observable_id,
+                    "error",
+                    requested_at,
+                    error="invalid_response",
+                )
+
+            return self._result(
+                observable_id=observable_id,
+                status="enriched",
+                requested_at=requested_at,
+                data={
+                    "score": data.get(
+                        "abuseConfidenceScore", 0
+                    ),
+                    "total_reports": data.get(
+                        "totalReports", 0
+                    ),
+                    "country_code": data.get("countryCode"),
+                    "isp": data.get("isp"),
+                    "usage_type": data.get("usageType"),
+                    "domain": data.get("domain"),
+                    "last_reported_at": data.get(
+                        "lastReportedAt"
+                    ),
+                },
+            )
+
+        except requests.Timeout:
+            return self._result(
+                observable_id,
+                "error",
+                requested_at,
+                error="timeout",
+            )
+
+        except (requests.RequestException, ValueError):
+            return self._result(
+                observable_id,
+                "error",
+                requested_at,
+                error="request_failed",
+            )
