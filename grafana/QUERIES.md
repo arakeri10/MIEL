@@ -2,8 +2,6 @@
 
 Dashboard : `grafana/dashboards/miel-vue-ensemble.json`. Datasource : `MIEL PostgreSQL` (uid `miel-postgres`), utilisateur `grafana_ro` (lecture seule, **vues uniquement**).
 
-> Brouillon basé sur le schéma **factice** du labo. Quand le schéma définitif arrivera (responsable BDD), mettre à jour les noms de vues et de colonnes puis ré-exporter le JSON.
-
 Macros Grafana utilisées :
 - `$__timeFilter(col)` : remplacée par `col BETWEEN <début> AND <fin>` de la plage de temps choisie en haut à droite.
 - `$__timeGroupAlias(col, $__interval)` : découpe le temps en tranches adaptées au zoom et nomme la colonne `time`.
@@ -104,6 +102,3 @@ Notes : on compte chaque essai (`login`). Aucun mot de passe n'est affiché ; la
 
 `grafana_ro` : `SELECT` sur ces vues uniquement.
 
-## À faire / questions ouvertes
-- Panels restants du dashboard : commandes, répartition des scores, derniers IoCs, état de la file, fraîcheur des données, payloads.
-- Confirmer avec le responsable BDD les noms définitifs, les index et la forme du masquage des mots de passe.
