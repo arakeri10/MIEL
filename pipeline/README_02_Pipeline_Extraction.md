@@ -96,6 +96,22 @@ Définir avec le responsable BDD :
 - Observables normalisés et dédupliqués.
 - Tests unitaires reproductibles.
 
+## Modules disponibles
+
+- `miel.ingestion.reader` lit les événements JSONL de manière incrémentale.
+- `miel.extraction` produit les événements, sessions, observables et artefacts normalisés.
+- `miel.enrichment` route les observables vers les fournisseurs, avec cache TTL, priorité,
+  limitation de débit et retry.
+- `miel.qualification` applique les règles versionnées `malicious`, `suspicious` et `unknown`.
+
+Les tests unitaires peuvent être lancés directement depuis ce dossier :
+
+```powershell
+python tests\unit\test_extraction.py
+python tests\unit\test_qualification.py
+python tests\unit\test_enrichment_orchestration.py
+```
+
 ## Hors périmètre
 
 - Appels VirusTotal / AbuseIPDB.
