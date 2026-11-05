@@ -1,0 +1,19 @@
+# Datasource provisionnée : Grafana la crée tout seul au démarrage, sans clic.
+apiVersion: 1
+datasources:
+  - name: MIEL PostgreSQL
+    uid: miel-postgres            # identifiant stable, repris dans les JSON de dashboards
+    type: grafana-postgresql-datasource
+    access: proxy                 # c'est le serveur Grafana qui interroge la base, pas le navigateur
+    url: postgres:5432            # "postgres" = nom du service dans le docker-compose
+    user: grafana_ro              # lecture seule, uniquement sur les vues v_*
+    isDefault: true
+    editable: false
+    jsonData:
+      database: miel
+      sslmode: disable            # réseau Docker local ; à revoir pour le vrai déploiement
+      postgresVersion: 1600
+      timescaledb: false
+      maxOpenConns: 5
+    secureJsonData:
+      password: $GRAFANA_RO_PASSWORD   # lu dans l'environnement, jamais écrit dans le fichier

@@ -1,0 +1,12 @@
+# Dit à Grafana de charger tous les .json du dossier ci-dessous au démarrage.
+apiVersion: 1
+providers:
+  - name: MIEL
+    orgId: 1
+    folder: MIEL
+    type: file
+    disableDeletion: true
+    allowUiUpdates: true          # on peut enregistrer depuis l'interface pendant le développement
+    updateIntervalSeconds: 10
+    options:
+      path: /var/lib/grafana/dashboards
