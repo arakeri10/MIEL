@@ -25,3 +25,5 @@ grafana-data/
 
 # OS
 .DS_Store
+
+exports/
