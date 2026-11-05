@@ -1,7 +1,10 @@
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from miel.ingestion.reader import load_offset, read_new_events, save_offset
 
@@ -94,3 +97,7 @@ class ReaderTests(unittest.TestCase):
             write_log(log_path, json.dumps(new_event) + "\n")
 
             self.assertEqual(read_new_events(log_path, offset_path), [new_event])
+
+
+if __name__ == "__main__":
+    unittest.main()
