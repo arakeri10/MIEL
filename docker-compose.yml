@@ -24,7 +24,7 @@ services:
 
   pipeline:
     build:
-      context: ../pipeline
+      context: ./pipeline
       dockerfile: Dockerfile
 
     restart: unless-stopped
