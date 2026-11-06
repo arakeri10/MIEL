@@ -488,7 +488,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Lancer et gérer la base PostgreSQL de MIEL (via docker compose).")
     p.add_argument("--project-dir", default=str(REPO_DIR), help="dossier du docker-compose.yml (défaut : racine du dépôt)")
     p.add_argument("-f", "--compose-file", help="fichier compose à utiliser (défaut : celui du dossier projet)")
-    p.add_argument("--service", default="db", help="nom du service PostgreSQL (défaut : db)")
+    p.add_argument("--service", default="postgres", help="nom du service PostgreSQL (défaut : postgres)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("start", help="démarre la base et applique les migrations manquantes").set_defaults(fn=cmd_start, db=None)
