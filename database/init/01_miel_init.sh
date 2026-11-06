@@ -41,6 +41,12 @@ if [[ "$ADMIN" == "miel_app" || "$ADMIN" == "miel_grafana" ]]; then
     exit 1
 fi
 
+for pw_var in MIEL_APP_PASSWORD MIEL_GRAFANA_PASSWORD; do
+    if [[ "${!pw_var}" == "changer_moi" ]]; then
+        echo "[miel-init] ATTENTION : $pw_var vaut encore « changer_moi » (valeur d'exemple du .env)." >&2
+    fi
+done
+
 psql_admin() {
     psql -v ON_ERROR_STOP=1 --no-psqlrc -q -U "$ADMIN" -d "$DB" "$@"
 }

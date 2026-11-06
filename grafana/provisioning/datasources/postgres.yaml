@@ -6,14 +6,14 @@ datasources:
     type: grafana-postgresql-datasource
     access: proxy                 # c'est le serveur Grafana qui interroge la base, pas le navigateur
     url: postgres:5432            # "postgres" = nom du service dans le docker-compose
-    user: grafana_ro              # lecture seule, uniquement sur les vues v_*
+    user: miel_grafana              # lecture seule, uniquement sur les vues grafana_*
     isDefault: true
     editable: false
     jsonData:
-      database: miel
+      database: $POSTGRES_DB
       sslmode: disable            # réseau Docker local ; à revoir pour le vrai déploiement
-      postgresVersion: 1600
+      postgresVersion: 1700
       timescaledb: false
       maxOpenConns: 5
     secureJsonData:
-      password: $GRAFANA_RO_PASSWORD   # lu dans l'environnement, jamais écrit dans le fichier
+      password: $MIEL_GRAFANA_PASSWORD   # lu dans l'environnement, jamais écrit dans le fichier
