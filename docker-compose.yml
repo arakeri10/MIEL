@@ -1,0 +1,123 @@
+services:
+  cowrie:
+    # Multi-arch index digest (amd64 + arm64) resolved from cowrie/cowrie:latest
+    image: cowrie/cowrie:latest@sha256:710f1e4601a663ac8591f58a42b44e4cd3b7ea170c7e6cdb9e54c430a30cd459
+    restart: unless-stopped
+    environment:
+      COWRIE_TELNET_ENABLED: "yes"
+    ports:
+      # Test phase: reachable from the Pi itself only
+      - "127.0.0.1:2222:2222"
+      - "127.0.0.1:2223:2223"
+    volumes:
+      - cowrie-logs:/cowrie/cowrie-git/var/log/cowrie
+      - cowrie-downloads:/cowrie/cowrie-git/var/lib/cowrie/downloads
+    networks:
+      - dmz
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 512m
+
+
+  pipeline:
+    build:
+      context: ./pipeline
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+
+    environment:
+      COWRIE_LOG_PATH: /data/cowrie/cowrie.json
+
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:?required}
+      POSTGRES_USER: ${POSTGRES_USER:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+
+      VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}
+      ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
+      ENRICHMENT_CACHE_TTL_SECONDS: "86400"
+      ENRICHMENT_RETRIES: "1"
+      VIRUSTOTAL_REQUESTS_PER_MINUTE: "4"
+      ABUSEIPDB_REQUESTS_PER_DAY: "1000"
+
+      POLL_INTERVAL_SECONDS: "2"
+      LOG_LEVEL: INFO
+      LOG_FILE: /app/logs/pipeline.log
+
+    volumes:
+      - cowrie-logs:/data/cowrie:ro
+      - pipeline-logs:/app/logs
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    networks:
+      - backend
+
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?required}
+      POSTGRES_USER: ${POSTGRES_USER:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      MIEL_APP_PASSWORD: ${MIEL_APP_PASSWORD}
+      MIEL_GRAFANA_PASSWORD: ${MIEL_GRAFANA_PASSWORD}
+
+    volumes:
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+      - ./database/migrations:/miel/migrations:ro
+      - postgres-data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+    networks:
+      - backend
+
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:3000:3000"
+
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:?required}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      MIEL_GRAFANA_PASSWORD: ${MIEL_GRAFANA_PASSWORD:?required}
+      POSTGRES_DB: ${POSTGRES_DB:?required}
+
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+    networks:
+      - backend
+
+
+networks:
+  dmz:
+  backend:
+
+volumes:
+  cowrie-logs:
+  cowrie-downloads:
+  postgres-data:
+  grafana-data:
+  pipeline-logs:
