@@ -31,3 +31,4 @@ grafana-data/
 
 *.egg-info/
 .pytest_cache/
+exports/
