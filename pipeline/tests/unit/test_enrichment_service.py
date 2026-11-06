@@ -1,5 +1,11 @@
-import pytest
+import sys
+from pathlib import Path
 from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+import pytest
 
 from enrichment import (
     enrich_observable,
@@ -114,3 +120,7 @@ def test_clients_initialized_once_and_reused(monkeypatch):
 
         assert abuseipdb.check_ip.call_count == 2
         assert virustotal.check_ip.call_count == 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__]))

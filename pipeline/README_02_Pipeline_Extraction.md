@@ -104,13 +104,23 @@ Définir avec le responsable BDD :
   limitation de débit et retry.
 - `miel.qualification` applique les règles versionnées `malicious`, `suspicious` et `unknown`.
 
-Les tests unitaires peuvent être lancés directement depuis ce dossier :
+Depuis le dossier `pipeline`, installer les dépendances puis lancer les tests avec
+`pytest` afin que les modules du pipeline soient résolus depuis la racine du
+projet :
 
 ```powershell
-python tests\unit\test_extraction.py
-python tests\unit\test_qualification.py
-python tests\unit\test_enrichment_orchestration.py
+python -m pip install -r requirements.txt
+python -m pytest tests\unit
 ```
+
+Chaque fichier de test peut également être lancé directement avec
+l'interpréteur de l'environnement virtuel :
+
+```powershell
+.\.venv\Scripts\python.exe tests\unit\test_abuseipdb.py
+```
+
+Les autres fichiers de `tests\unit` suivent le même format.
 
 ## Hors périmètre
 

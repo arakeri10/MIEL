@@ -74,3 +74,9 @@ def test_check_ip_returns_error_when_api_key_is_missing():
 
     assert result["status"] == "error"
     assert result["error"] == "missing_api_key"
+
+
+if __name__ == "__main__":
+    import pytest
+
+    raise SystemExit(pytest.main([__file__]))
