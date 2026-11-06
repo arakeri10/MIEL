@@ -112,7 +112,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT\r\n  $__timeGroupAlias(event_ts, $__interval),\r\n  count(*) AS \"sessions\"\r\nFROM v_events\r\nWHERE $__timeFilter(event_ts)\r\n  AND event_type = 'connect'\r\nGROUP BY 1\r\nORDER BY 1",
+          "rawSql": "SELECT\n  $__timeGroupAlias(time, $__interval),\n  count(*) AS \"sessions\"\nFROM grafana_attack_events\nWHERE $__timeFilter(time)\n  AND event_type = 'session_connect'\nGROUP BY 1\nORDER BY 1",
           "refId": "A",
           "sql": {
             "columns": [
@@ -201,7 +201,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT\r\n  host(e.src_ip) || ' (' || coalesce(max(r.score)::text, '?') || ')' AS ip,\r\n  count(*) AS sessions\r\nFROM v_events e\r\nLEFT JOIN v_ip_reputation r ON r.ip = host(e.src_ip)\r\nWHERE $__timeFilter(e.event_ts)\r\n  AND e.event_type = 'connect'\r\nGROUP BY e.src_ip\r\nORDER BY count(*) DESC\r\nLIMIT 10",
+          "rawSql": "WITH top AS (\n  SELECT src_ip, count(*) AS sessions\n  FROM grafana_attack_events\n  WHERE $__timeFilter(time)\n    AND event_type = 'session_connect'\n  GROUP BY src_ip\n  ORDER BY count(*) DESC\n  LIMIT 10\n)\nSELECT\n  t.src_ip || ' (' || coalesce(r.abuseipdb_score::text, '?') || ')' AS ip,\n  t.sessions\nFROM top t\nLEFT JOIN grafana_source_ips r ON r.src_ip = t.src_ip\nORDER BY t.sessions DESC",
           "refId": "A",
           "sql": {
             "columns": [
@@ -290,7 +290,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT\r\n  username AS \"login\",\r\n  count(*) AS \"tentatives\"\r\nFROM v_events\r\nWHERE $__timeFilter(event_ts)\r\n  AND event_type = 'login'\r\n  AND username IS NOT NULL\r\nGROUP BY username\r\nORDER BY count(*) DESC\r\nLIMIT 10",
+          "rawSql": "SELECT\n  username AS \"login\",\n  count(*) AS \"tentatives\"\nFROM grafana_login_attempts\nWHERE $__timeFilter(time)\n  AND username IS NOT NULL\nGROUP BY username\nORDER BY count(*) DESC\nLIMIT 10",
           "refId": "A",
           "sql": {
             "columns": [
@@ -327,7 +327,7 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "MIEL — Vue d’ensemble,",
+  "title": "MIEL — Vue d’ensemble",
   "uid": "adbjwrr",
   "version": 4,
   "weekStart": ""

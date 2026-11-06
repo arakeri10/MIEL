@@ -1,12 +1,14 @@
 # Requêtes des panels Grafana : MIEL — Vue d'ensemble
 
-Dashboard : `grafana/dashboards/miel-vue-ensemble.json`. Datasource : `MIEL PostgreSQL` (uid `miel-postgres`), utilisateur `grafana_ro` (lecture seule, **vues uniquement**).
+Dashboard : `grafana/dashboards/miel-vue-ensemble.json`. Datasource : `MIEL PostgreSQL` (uid `miel-postgres`), utilisateur `miel_grafana` (lecture seule, **vues `grafana_*` uniquement**).
+
+Les vues viennent de la migration `database/migrations/001_initial_schema.sql` (section 12). Elles sont l'interface entre la base et Grafana : on n'interroge jamais les tables directement, et on ne modifie pas la base pour un besoin Grafana (si une donnée manque, on demande une nouvelle vue dans une migration suivante).
 
 Macros Grafana utilisées :
 - `$__timeFilter(col)` : remplacée par `col BETWEEN <début> AND <fin>` de la plage de temps choisie en haut à droite.
 - `$__timeGroupAlias(col, $__interval)` : découpe le temps en tranches adaptées au zoom et nomme la colonne `time`.
 
-Les durées d'exécution ci-dessous ont été mesurées sur **100 000 événements factices** sur 7 jours (`EXPLAIN ANALYZE`, PostgreSQL 16, poste de développement). À remesurer sur le Raspberry Pi 5 avec les vraies données (test « volumétrie » du plan).
+Coûts : les mesures faites sur le schéma factice du labo (≈ 15-20 ms pour 100 000 événements) ne valent plus pour le vrai schéma. **À remesurer** avec `EXPLAIN ANALYZE` sur le Raspberry Pi 5 avec les vraies données (test « volumétrie » du plan).
 
 ---
 
@@ -16,23 +18,22 @@ Les durées d'exécution ci-dessous ont été mesurées sur **100 000 événemen
 |---|---|
 | Exigence | EF-24 (volume d'attaques dans le temps) |
 | But | Nombre de sessions d'attaquants par tranche de temps |
-| Vue | `v_events` |
+| Vue | `grafana_attack_events` |
 | Visualisation | Time series |
-| Coût estimé | ≈ 20 ms pour 100 000 événements |
-| Index utile | `events (event_ts)` |
+| Index utile | `events (event_type, occurred_at)` |
 
 ```sql
 SELECT
-  $__timeGroupAlias(event_ts, $__interval),
+  $__timeGroupAlias(time, $__interval),
   count(*) AS "sessions"
-FROM v_events
-WHERE $__timeFilter(event_ts)
-  AND event_type = 'connect'
+FROM grafana_attack_events
+WHERE $__timeFilter(time)
+  AND event_type = 'session_connect'
 GROUP BY 1
 ORDER BY 1
 ```
 
-Pourquoi `connect` : une ligne `connect` = une session qui arrive. Compter les `login` compterait chaque essai de mot de passe (1 à 6 par session).
+Pourquoi `session_connect` : une ligne `session_connect` = une session qui arrive. Compter les `login_failed` compterait chaque essai de mot de passe (plusieurs par session).
 
 ---
 
@@ -42,25 +43,33 @@ Pourquoi `connect` : une ligne `connect` = une session qui arrive. Compter les `
 |---|---|
 | Exigence | EF-24 (top IP) |
 | But | Les 10 IP les plus actives sur la période, avec leur score AbuseIPDB entre parenthèses (`?` si pas encore enrichie) |
-| Vues | `v_events`, `v_ip_reputation` |
+| Vues | `grafana_attack_events`, `grafana_source_ips` |
 | Visualisation | Bar gauge (Show : *All values*, orientation horizontale, Min = 0) |
-| Coût estimé | ≈ 20 ms pour 100 000 événements |
-| Index utile | `events (event_ts)`, `events (src_ip, event_ts)` |
+| Index utile | `events (event_type, occurred_at)` |
 
 ```sql
+WITH top AS (
+  SELECT src_ip, count(*) AS sessions
+  FROM grafana_attack_events
+  WHERE $__timeFilter(time)
+    AND event_type = 'session_connect'
+  GROUP BY src_ip
+  ORDER BY count(*) DESC
+  LIMIT 10
+)
 SELECT
-  host(e.src_ip) || ' (' || coalesce(max(r.score)::text, '?') || ')' AS ip,
-  count(*) AS sessions
-FROM v_events e
-LEFT JOIN v_ip_reputation r ON r.ip = host(e.src_ip)
-WHERE $__timeFilter(e.event_ts)
-  AND e.event_type = 'connect'
-GROUP BY e.src_ip
-ORDER BY count(*) DESC
-LIMIT 10
+  t.src_ip || ' (' || coalesce(r.abuseipdb_score::text, '?') || ')' AS ip,
+  t.sessions
+FROM top t
+LEFT JOIN grafana_source_ips r ON r.src_ip = t.src_ip
+ORDER BY t.sessions DESC
 ```
 
-Notes : `LEFT JOIN` pour garder les IP sans enrichissement (un `JOIN` simple les ferait disparaître du top). `max(r.score)` car il n'y a qu'un score par IP, mais `GROUP BY` impose un agrégat.
+Notes :
+- On calcule d'abord le top 10 sur la période, puis on va chercher le score de ces 10 IP seulement.
+- `LEFT JOIN` pour garder les IP sans enrichissement (un `JOIN` simple les ferait disparaître du top).
+- `abuseipdb_score` vaut `NULL` (affiché `?`) tant que la migration 002 (enrichissements) n'est pas en place. La requête n'aura pas à changer.
+- Dans les vues, `src_ip` est déjà du texte (`host(...)`), pas besoin de conversion.
 
 ---
 
@@ -70,35 +79,33 @@ Notes : `LEFT JOIN` pour garder les IP sans enrichissement (un `JOIN` simple les
 |---|---|
 | Exigence | EF-24 (identifiants les plus tentés), EF-26 (aucun mot de passe en clair) |
 | But | Les 10 noms d'utilisateur les plus essayés sur la période |
-| Vue | `v_events` |
+| Vue | `grafana_login_attempts` |
 | Visualisation | Bar gauge (Show : *All values*, Min = 0) |
-| Coût estimé | ≈ 15 ms pour 100 000 événements |
-| Index utile | `events (event_ts)` |
+| Index utile | `events (event_type, occurred_at)` |
 
 ```sql
 SELECT
   username AS "login",
   count(*) AS "tentatives"
-FROM v_events
-WHERE $__timeFilter(event_ts)
-  AND event_type = 'login'
+FROM grafana_login_attempts
+WHERE $__timeFilter(time)
   AND username IS NOT NULL
 GROUP BY username
 ORDER BY count(*) DESC
 LIMIT 10
 ```
 
-Notes : on compte chaque essai (`login`). Aucun mot de passe n'est affiché ; la vue `v_events` n'expose que `password_masked`.
+Notes : une ligne de la vue = une tentative (`login_failed` ou `login_success`). Aucun mot de passe n'est affiché ; la vue n'expose que `password_masked`. Pour un top sur tout l'historique (sans filtre de période), la vue `grafana_credentials_stats` existe aussi.
 
 ---
 
 ## Vues et droits requis
 
-| Vue | Fichier source (labo) | Utilisée par |
-|---|---|---|
-| `v_events` | `01_schema_factice.sql` | panels 1, 2, 3 |
-| `v_ip_reputation` | `02_vue_ip_reputation.sql` | panel 2 |
-| `v_iocs` | `01_schema_factice.sql` | (à venir : derniers IoCs) |
+| Vue | Utilisée par |
+|---|---|
+| `grafana_attack_events` | panels 1, 2 |
+| `grafana_source_ips` | panel 2 |
+| `grafana_login_attempts` | panel 3 |
+| `grafana_iocs` | (à venir : derniers IoCs, vide jusqu'à la migration 002) |
 
-`grafana_ro` : `SELECT` sur ces vues uniquement.
-
+`miel_grafana` : `SELECT` sur les vues `grafana_*` uniquement (accordé par la migration 001).
