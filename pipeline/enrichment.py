@@ -6,8 +6,7 @@ except ImportError:
     def load_dotenv() -> None:
         return None
 
-from abuseipdb import AbuseIPDBClient
-from virustotal import VirusTotalClient
+from miel.enrichment.providers import AbuseIPDBClient, VirusTotalClient
 from miel.enrichment import (
     EnrichmentService,
     InMemoryEnrichmentCache,
