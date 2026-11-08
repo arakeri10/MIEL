@@ -64,4 +64,15 @@ que les étapes CTI et qualification ne sont pas branchées.
 python -m pytest tests\unit
 ```
 
+La configuration affiche une vérification simple, puis un résumé des résultats
+concrets : statuts API, nombres d'événements, observables extraits, offsets et
+qualifications. Les détails internes des tests sont capturés pour garder la
+console lisible.
+Pour diagnostiquer spécifiquement le lecteur et afficher ses messages,
+utiliser :
+
+```powershell
+python -m pytest tests\unit\test_reader.py -v -s
+```
+
 Les tests couvrent la lecture incrémentale, la reprise par offset, l'extraction des IP/URL/hash, les artefacts comportementaux, l'enrichissement et la qualification.
