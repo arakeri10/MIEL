@@ -2,9 +2,9 @@ import sys
 from pathlib import Path
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from abuseipdb import AbuseIPDBClient
+from miel.enrichment.providers.abuseipdb import AbuseIPDBClient
 
 
 def test_check_ip_returns_normalized_data():
