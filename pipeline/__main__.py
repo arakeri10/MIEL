@@ -17,7 +17,8 @@ from typing import Any
 
 # Le projet utilise une arborescence src, y compris lorsque le script est
 # lancé directement avec `python __main__.py`.
-SRC_PATH = Path(__file__).resolve().parent / "src"
+PIPELINE_DIR = Path(__file__).resolve().parent
+SRC_PATH = PIPELINE_DIR / "src"
 if str(SRC_PATH) not in sys.path:
     sys.path.insert(0, str(SRC_PATH))
 
@@ -80,13 +81,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--log-path",
         type=Path,
-        default=Path(os.getenv("COWRIE_LOG_PATH", "tests/fixtures/cowrie-sample.txt")),
+        default=Path(
+            os.getenv(
+                "COWRIE_LOG_PATH",
+                str(PIPELINE_DIR / "tests" / "fixtures" / "cowrie-sample.txt"),
+            )
+        ),
         help="chemin du fichier JSONL Cowrie",
     )
     parser.add_argument(
         "--offset-path",
         type=Path,
-        default=Path(os.getenv("OFFSET_PATH", ".offset")),
+        default=Path(os.getenv("OFFSET_PATH", str(PIPELINE_DIR / ".offset"))),
         help="fichier contenant l'offset de lecture",
     )
     parser.add_argument(
