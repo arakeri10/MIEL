@@ -1,10 +1,13 @@
 # Secrets
 .env
 *.key
+.env.*
+!.env.example
 
 # Python
 .venv/
 __pycache__/
+.pytest_cache/
 *.pyc
 
 # Runtime
@@ -26,4 +29,6 @@ grafana-data/
 # OS
 .DS_Store
 
+*.egg-info/
+.pytest_cache/
 exports/

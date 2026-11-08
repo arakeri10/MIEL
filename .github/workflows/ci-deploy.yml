@@ -1,0 +1,54 @@
+name: CI Deploy
+
+on:
+  pull_request:
+    paths: ["docker-compose.yml", ".gitattributes", "pipeline/**", "grafana/**",
+            "database/**", ".env.example", ".github/workflows/ci-deploy.yml"]
+  push:
+    branches: [main]
+    paths: ["docker-compose.yml", ".gitattributes", "pipeline/**", "grafana/**",
+            "database/**", ".env.example", ".github/workflows/ci-deploy.yml"]
+
+jobs:
+  deploy-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Le compose et le .env sont à la racine du dépôt
+      - name: Créer un .env de test
+        run: cp .env.example .env
+
+      # Vérifier le docker-compose
+      - name: Valider docker-compose.yml
+        run: docker compose config --quiet
+
+      # Format du Dockerfile
+      - uses: docker/setup-buildx-action@v4
+      - name: Analyser le Dockerfile
+        uses: docker/build-push-action@v7
+        with:
+          context: pipeline
+          call: check
+
+      - name: Construire l'image du pipeline
+        run: docker compose build
+
+      # Smoke test : pour l'instant seulement postgres + grafana, car le pipeline
+      # n'a pas encore de point d'entrée (pipeline/__main__.py).
+      # Remettre "docker compose up -d --wait ..." sans nom de service quand il existera.
+      - name: Démarrer postgres + grafana
+        run: docker compose up -d --wait --wait-timeout 120 postgres grafana
+
+      - name: Vérifier que le schéma est créé et lisible par Grafana
+        run: |
+          docker compose exec -T postgres sh -c \
+            'psql -v ON_ERROR_STOP=1 -U miel_grafana -d "$POSTGRES_DB" -c "SELECT count(*) FROM grafana_attack_events;"'
+
+      - name: Afficher les logs si échec
+        if: failure()
+        run: docker compose logs
+
+      - name: Arrêter la stack
+        if: always()
+        run: docker compose down -v
