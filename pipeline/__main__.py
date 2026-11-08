@@ -29,15 +29,8 @@ LOGGER = logging.getLogger("miel.pipeline")
 
 
 def _display_path(path: Path) -> str:
-    """Affiche les chemins locaux à partir de la racine MIEL_PPE."""
-    path = Path(path).resolve()
-    repository_root = next(
-        (parent for parent in path.parents if parent.name == "MIEL_PPE"),
-        None,
-    )
-    if repository_root is not None:
-        return str(path.relative_to(repository_root))
-    return str(path)
+    """Affiche uniquement le nom du fichier dans les messages console."""
+    return Path(path).name
 
 
 def _utc_now() -> str:
