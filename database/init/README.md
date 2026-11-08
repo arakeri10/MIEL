@@ -58,3 +58,7 @@ docker compose exec db psql -v ON_ERROR_STOP=1 -U miel_admin -d miel_test -f /ch
 - Le script doit rester **exécutable** (`git update-index --chmod=+x database/init/01_miel_init.sh`), sinon l'image le lance en `source` au lieu de l'exécuter.
 - Les scripts d'init ne tournent **que si le volume est vide**. Pour repartir de zéro en test : `docker compose down -v` (efface toutes les données).
 - Le conteneur s'arrête avec une erreur claire si `MIEL_APP_PASSWORD` ou `MIEL_GRAFANA_PASSWORD` manque, ou si `POSTGRES_USER` vaut `miel_app`.
+
+## Lancer la base depuis Python
+
+`database/miel_db.py` démarre la base, applique les migrations manquantes (même si le volume existait déjà), charge des données de démo, exporte/réimporte en CSV et lance les tests. Voir `python database/miel_db.py --help` et `database/SOUTENANCE.md`.

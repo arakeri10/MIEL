@@ -96,6 +96,32 @@ Définir avec le responsable BDD :
 - Observables normalisés et dédupliqués.
 - Tests unitaires reproductibles.
 
+## Modules disponibles
+
+- `miel.ingestion.reader` lit les événements JSONL de manière incrémentale.
+- `miel.extraction` produit les événements, sessions, observables et artefacts normalisés.
+- `miel.enrichment` route les observables vers les fournisseurs, avec cache TTL, priorité,
+  limitation de débit et retry.
+- `miel.qualification` applique les règles versionnées `malicious`, `suspicious` et `unknown`.
+
+Depuis le dossier `pipeline`, installer les dépendances puis lancer les tests avec
+`pytest` afin que les modules du pipeline soient résolus depuis la racine du
+projet :
+
+```powershell
+python -m pip install -r requirements.txt
+python -m pytest tests\unit
+```
+
+Chaque fichier de test peut également être lancé directement avec
+l'interpréteur de l'environnement virtuel :
+
+```powershell
+.\.venv\Scripts\python.exe tests\unit\test_abuseipdb.py
+```
+
+Les autres fichiers de `tests\unit` suivent le même format.
+
 ## Hors périmètre
 
 - Appels VirusTotal / AbuseIPDB.
