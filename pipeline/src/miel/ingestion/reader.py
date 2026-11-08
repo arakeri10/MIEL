@@ -9,16 +9,28 @@ DEFAULT_LOG_PATH = (
 DEFAULT_OFFSET_PATH = Path(".offset") #offset sauvegardé dans le fichier .offset dans le répertoire courant
 
 
+def _display_path(path: Path) -> str:
+    """Affiche un chemin relatif à la racine du dépôt quand elle est connue."""
+    path = Path(path).resolve()
+    repository_root = next(
+        (parent for parent in path.parents if parent.name == "MIEL_PPE"),
+        None,
+    )
+    if repository_root is not None:
+        return str(path.relative_to(repository_root))
+    return str(path)
+
+
 def load_offset(offset_path: Path = DEFAULT_OFFSET_PATH):
     """Lit l'offset sauvegardé, ou retourne 0 si le fichier n'existe pas (1er lancement) ou est invalide."""
     try:
         #read_text() lit le fichier en texte, strip() enlève les espaces et retours à la ligne, et converti en entier avec int
         offset = int(Path(offset_path).read_text().strip()) # Lit l'offset depuis le fichier
-        print("offset chargé depuis", offset_path, ":", offset, "octets")
+        print("offset chargé depuis", _display_path(offset_path), ":", offset, "octets")
         return max(0, offset)
     except (FileNotFoundError, ValueError):
         # Au premier lancement le fichier existe pas. 
-        print("aucun offset valide trouvé dans", offset_path, ", démarrage à 0")
+        print("aucun offset valide trouvé dans", _display_path(offset_path), ", démarrage à 0")
         return 0
 
 
@@ -31,7 +43,7 @@ def save_offset(offset, offset_path: Path = DEFAULT_OFFSET_PATH):
     tmp = offset_path.with_name(offset_path.name + ".tmp")
     tmp.write_text(str(offset))
     tmp.replace(offset_path)
-    print("offset sauvegardé dans", offset_path, ":", offset, "octets")
+    print("offset sauvegardé dans", _display_path(offset_path), ":", offset, "octets")
 
 
 def read_new_events(log_path: Path = DEFAULT_LOG_PATH, offset_path: Path = DEFAULT_OFFSET_PATH) -> list[dict]:
@@ -50,7 +62,7 @@ def read_new_events(log_path: Path = DEFAULT_LOG_PATH, offset_path: Path = DEFAU
     lignes = 0
     lignes_non = 0
 
-    print("Fichier :", log_path, "- offset :", offset, "octets")
+    print("Fichier :", _display_path(log_path), "- offset :", offset, "octets")
 
     # rb = read binary
     with log_path.open("rb") as f:

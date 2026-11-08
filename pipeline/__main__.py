@@ -28,6 +28,18 @@ from miel.ingestion.reader import read_new_events
 LOGGER = logging.getLogger("miel.pipeline")
 
 
+def _display_path(path: Path) -> str:
+    """Affiche les chemins locaux à partir de la racine MIEL_PPE."""
+    path = Path(path).resolve()
+    repository_root = next(
+        (parent for parent in path.parents if parent.name == "MIEL_PPE"),
+        None,
+    )
+    if repository_root is not None:
+        return str(path.relative_to(repository_root))
+    return str(path)
+
+
 def _utc_now() -> str:
     """Retourne l'heure courante au format UTC utilisé par le payload."""
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -111,7 +123,7 @@ def main() -> int:
     )
 
     if not args.log_path.exists():
-        LOGGER.error("Fichier Cowrie introuvable : %s", args.log_path)
+        LOGGER.error("Fichier Cowrie introuvable : %s", _display_path(args.log_path))
         return 1
 
     poll_interval = float(os.getenv("POLL_INTERVAL_SECONDS", "2"))
