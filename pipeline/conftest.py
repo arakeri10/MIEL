@@ -18,6 +18,17 @@ MODULE_TITLES = {
     "test_virustotal.py": "API VirusTotal",
 }
 
+MODULE_TEST_PLANS = {
+    "test_reader.py": [
+        "offset absent ou invalide",
+        "offset negatif",
+        "lit les evenements et sauvegarde l'offset en octets (cas normal)",
+        "lignes JSON invalides/mauvais format",
+        "ligne incomplete",
+        "fichier tronque (reinitialise l'offset)",
+    ],
+}
+
 TEST_DESCRIPTIONS = {
     "test_check_ip_returns_normalized_data": "normalise une reponse IP",
     "test_check_ip_returns_quota_reached_on_429": "gere une limite de quota API",
@@ -199,6 +210,11 @@ def pytest_runtest_logstart(nodeid, location):
         if test_file not in MODULE_TITLES:
             title = title.replace("_", " ").capitalize()
         print(f"\n\n=== {title} ({test_file}) ===")
+        plan = MODULE_TEST_PLANS.get(test_file)
+        if plan:
+            print(f"{len(plan)} tests a effectuer :")
+            for index, description in enumerate(plan, start=1):
+                print(f"  test {index} : {description}")
         _last_test_file = test_file
 
 
