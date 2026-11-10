@@ -54,8 +54,8 @@ le volume `pipeline-state` pour éviter les doublons après redémarrage.
 ```
 
 La BDD doit utiliser `event.event_uid` comme clé stable et unique pour
-l'idempotence. Les tableaux `enrichments` et `qualifications` sont vides tant
-que les étapes CTI et qualification ne sont pas branchées.
+l'idempotence. Les tableaux `enrichments` et `qualifications` sont réservés
+aux étapes CTI et qualification, qui ne sont pas incluses dans cette branche.
 
 ## Tests
 
@@ -64,9 +64,8 @@ python -m pytest tests\unit
 ```
 
 La configuration affiche une vérification simple, puis un résumé des résultats
-concrets : statuts API, nombres d'événements, observables extraits, offsets et
-qualifications. Les détails internes des tests sont capturés pour garder la
-console lisible.
+concrets : nombres d'événements, observables extraits et offsets. Les détails
+internes des tests sont capturés pour garder la console lisible.
 Pour diagnostiquer spécifiquement le lecteur et afficher ses messages,
 utiliser :
 
@@ -74,4 +73,5 @@ utiliser :
 python -m pytest tests\unit\test_reader.py -v -s
 ```
 
-Les tests couvrent la lecture incrémentale, la reprise par offset, l'extraction des IP/URL/hash, les artefacts comportementaux, l'enrichissement et la qualification.
+Les tests couvrent la lecture incrémentale, la reprise par offset et
+l'extraction des IP/URL/hash et des artefacts comportementaux.
