@@ -29,7 +29,6 @@ class ExtractionTests(unittest.TestCase):
             {(item["type"], item["normalized_value"]) for item in result["observables"]},
             {
                 ("ip", "203.0.113.10"),
-                ("ip", "192.0.2.1"),
                 ("url", "https://example.com/payload"),
                 ("sha256", "a" * 64),
             },

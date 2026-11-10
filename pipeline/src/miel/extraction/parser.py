@@ -32,10 +32,11 @@ def _normalized_url(value: str) -> str:
 
 
 def _observable(observable_type: str, value: str) -> dict:
+    normalized_value = value.lower()
     return {
         "type": observable_type,
         "value": value,
-        "normalized_value": value.lower() if observable_type != "sha256" else value.lower(),
+        "normalized_value": normalized_value,
     }
 
 
@@ -58,20 +59,22 @@ def extract_event(event: dict) -> dict:
     observables: list[dict] = []
     artifacts: list[dict] = []
 
-    for field in ("src_ip", "dst_ip"):
-        normalized = _normalized_ip(event.get(field))
-        if normalized:
-            _add_observable(observables, _observable("ip", normalized))
+    source_ip = _normalized_ip(event.get("src_ip"))
+    if source_ip:
+        _add_observable(observables, _observable("ip", source_ip))
 
     for match in _URL_PATTERN.findall(searchable_text):
         _add_observable(observables, _observable("url", _normalized_url(match)))
 
-    for field in ("sha256", "shasum", "sha256sum", "hash"):
-        value = event.get(field)
-        candidates = [str(value)] if value else _SHA256_PATTERN.findall(searchable_text)
-        for candidate in candidates:
-            if _SHA256_PATTERN.fullmatch(candidate):
-                _add_observable(observables, _observable("sha256", candidate))
+    hash_candidates = {
+        str(event[field])
+        for field in ("sha256", "shasum", "sha256sum", "hash")
+        if event.get(field)
+    }
+    hash_candidates.update(_SHA256_PATTERN.findall(searchable_text))
+    for candidate in hash_candidates:
+        if _SHA256_PATTERN.fullmatch(candidate):
+            _add_observable(observables, _observable("sha256", candidate))
 
     username = event.get("username")
     password = event.get("password")
@@ -86,7 +89,7 @@ def extract_event(event: dict) -> dict:
 
     session = {
         "session_id": event.get("session"),
-        "src_ip": _normalized_ip(event.get("src_ip")),
+        "src_ip": source_ip,
         "src_port": event.get("src_port"),
         "dst_port": event.get("dst_port"),
         "sensor": event.get("sensor", "cowrie"),

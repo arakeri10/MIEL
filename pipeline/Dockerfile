@@ -4,4 +4,4 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 ENV PYTHONPATH=/app/src
-CMD ["python", "__main__.py"]
+CMD ["python", "__main__.py", "--once"]

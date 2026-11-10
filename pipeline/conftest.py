@@ -129,7 +129,7 @@ TEST_TECHNICAL_OUTPUT = {
         "sortie normalisee : 1 evenement conserve",
     ],
     "test_extracts_ip_command_credentials_url_and_hash": [
-        "IP normalisees : 203.0.113.10, 192.0.2.1",
+        "IP source normalisee : 203.0.113.10",
         "URL normalisee : https://example.com/payload",
         "artefacts : username, password_attempt, command",
     ],

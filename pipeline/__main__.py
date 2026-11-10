@@ -10,10 +10,11 @@ import json
 import logging
 import os
 import sys
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from dotenv import load_dotenv
 
 # Le projet utilise une arborescence src, y compris lorsque le script est
 # lancé directement avec `python __main__.py`.
@@ -36,6 +37,15 @@ def _display_path(path: Path) -> str:
 def _utc_now() -> str:
     """Retourne l'heure courante au format UTC utilisé par le payload."""
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _configured_path(name: str, default: Path) -> Path:
+    """Lit un chemin du .env et le résout depuis la racine du dépôt."""
+    configured = os.getenv(name)
+    if not configured:
+        return default
+    path = Path(configured)
+    return path if path.is_absolute() else PIPELINE_DIR.parent / path
 
 
 def build_database_payload(normalized_events: list[dict[str, Any]]) -> dict[str, Any]:
@@ -82,29 +92,24 @@ def process_once(log_path: Path, offset_path: Path) -> int:
 
 def parse_args() -> argparse.Namespace:
     """Construit les options CLI, avec les variables Docker comme valeurs par défaut."""
+    load_dotenv(PIPELINE_DIR.parent / ".env")
     parser = argparse.ArgumentParser(description="Lecture et normalisation des logs Cowrie")
     parser.add_argument(
         "--log-path",
         type=Path,
-        default=Path(
-            os.getenv(
-                "COWRIE_LOG_PATH",
-                str(PIPELINE_DIR / "tests" / "fixtures" / "cowrie-sample.txt"),
-            )
+        default=_configured_path(
+            "COWRIE_LOG_PATH",
+            PIPELINE_DIR / "tests" / "fixtures" / "cowrie-sample.txt",
         ),
         help="chemin du fichier JSONL Cowrie",
     )
     parser.add_argument(
         "--offset-path",
         type=Path,
-        default=Path(os.getenv("OFFSET_PATH", str(PIPELINE_DIR / ".offset"))),
+        default=_configured_path("OFFSET_PATH", PIPELINE_DIR / ".offset"),
         help="fichier contenant l'offset de lecture",
     )
-    parser.add_argument(
-        "--once",
-        action="store_true",
-        help="traite le fichier une fois puis s'arrête",
-    )
+    parser.add_argument("--once", action="store_true", help=argparse.SUPPRESS)
     return parser.parse_args()
 
 
@@ -119,17 +124,8 @@ def main() -> int:
         LOGGER.error("Fichier Cowrie introuvable : %s", _display_path(args.log_path))
         return 1
 
-    poll_interval = float(os.getenv("POLL_INTERVAL_SECONDS", "2"))
-    if poll_interval <= 0:
-        LOGGER.error("POLL_INTERVAL_SECONDS doit être supérieur à zéro")
-        return 2
-
-    while True:
-        process_once(args.log_path, args.offset_path)
-        if args.once:
-            return 0
-        # En mode Docker, on attend l'arrivée de nouvelles lignes dans le log.
-        time.sleep(poll_interval)
+    process_once(args.log_path, args.offset_path)
+    return 0
 
 
 if __name__ == "__main__":

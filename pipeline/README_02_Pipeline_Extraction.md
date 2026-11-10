@@ -12,9 +12,8 @@ python -m pip install -r requirements.txt
 python __main__.py --once --log-path tests/fixtures/cowrie-sample.txt
 ```
 
-Le mode `--once` traite le fichier puis s'arrête. Sans cette option, le
-pipeline reste actif et relit le fichier selon `POLL_INTERVAL_SECONDS`
-(deux secondes par défaut).
+Le mode par défaut traite le fichier une fois puis s'arrête. Le conteneur
+Docker utilise le même mode batch pour éviter une boucle d'attente inutile.
 
 Options disponibles :
 
@@ -22,9 +21,9 @@ Options disponibles :
 |---|---|---|
 | `--log-path` | fichier JSONL Cowrie | `COWRIE_LOG_PATH` ou `tests/fixtures/cowrie-sample.txt` |
 | `--offset-path` | fichier de reprise | `OFFSET_PATH` ou `.offset` |
-| `--once` | traite une seule fois | désactivé |
+| `--once` | traite une seule fois | mode par défaut |
 
-L'offset est sauvegardé après chaque lecture. En Docker, il est conservé dans
+L'offset est sauvegardé après chaque ligne complète. En Docker, il est conservé dans
 le volume `pipeline-state` pour éviter les doublons après redémarrage.
 
 ## Format envoyé à la BDD
