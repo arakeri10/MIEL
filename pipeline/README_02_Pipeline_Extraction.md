@@ -54,8 +54,8 @@ le volume `pipeline-state` pour éviter les doublons après redémarrage.
 ```
 
 La BDD doit utiliser `event.event_uid` comme clé stable et unique pour
-l'idempotence. Les tableaux `enrichments` et `qualifications` sont réservés
-aux étapes CTI et qualification, qui ne sont pas incluses dans cette branche.
+l'idempotence. Les providers CTI sont conservés dans le dépôt, mais leur
+orchestration et la qualification seront branchées ultérieurement.
 
 ## Tests
 
