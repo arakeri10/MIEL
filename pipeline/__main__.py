@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -39,13 +40,13 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def _configured_path(name: str, default: Path) -> Path:
-    """Lit un chemin du .env et le résout depuis la racine du dépôt."""
+def _configured_path(name: str) -> Path | None:
+    """Lit un chemin configuré dans l'environnement ou .env et le résout."""
     configured = os.getenv(name)
     if not configured:
-        return default
+        return None
     path = Path(configured)
-    return path if path.is_absolute() else PIPELINE_DIR.parent / path
+    return path if path.is_absolute() else (PIPELINE_DIR.parent / path).resolve()
 
 
 def build_database_payload(normalized_events: list[dict[str, Any]]) -> dict[str, Any]:
@@ -91,26 +92,40 @@ def process_once(log_path: Path, offset_path: Path) -> int:
 
 
 def parse_args() -> argparse.Namespace:
-    """Construit les options CLI, avec les variables Docker comme valeurs par défaut."""
+    """Construit les options CLI configurées depuis le fichier .env."""
     load_dotenv(PIPELINE_DIR.parent / ".env")
+    load_dotenv()
     parser = argparse.ArgumentParser(description="Lecture et normalisation des logs Cowrie")
     parser.add_argument(
         "--log-path",
         type=Path,
-        default=_configured_path(
-            "COWRIE_LOG_PATH",
-            PIPELINE_DIR / "tests" / "fixtures" / "cowrie-sample.txt",
-        ),
-        help="chemin du fichier JSONL Cowrie",
+        default=_configured_path("COWRIE_LOG_PATH"),
+        help="chemin du fichier JSONL Cowrie (défini par COWRIE_LOG_PATH dans .env)",
     )
     parser.add_argument(
         "--offset-path",
         type=Path,
-        default=_configured_path("OFFSET_PATH", PIPELINE_DIR / ".offset"),
-        help="fichier contenant l'offset de lecture",
+        default=_configured_path("OFFSET_PATH"),
+        help="fichier contenant l'offset de lecture (défini par OFFSET_PATH dans .env)",
     )
-    parser.add_argument("--once", action="store_true", help=argparse.SUPPRESS)
-    return parser.parse_args()
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="traite le fichier une fois puis s'arrête",
+    )
+    args = parser.parse_args()
+
+    if args.log_path is None:
+        parser.error(
+            "Chemin des logs Cowrie introuvable. "
+            "Définissez COWRIE_LOG_PATH dans le fichier .env ou passez --log-path."
+        )
+    if args.offset_path is None:
+        parser.error(
+            "Chemin de l'offset introuvable. "
+            "Définissez OFFSET_PATH dans le fichier .env ou passez --offset-path."
+        )
+    return args
 
 
 def main() -> int:
@@ -124,8 +139,20 @@ def main() -> int:
         LOGGER.error("Fichier Cowrie introuvable : %s", _display_path(args.log_path))
         return 1
 
-    process_once(args.log_path, args.offset_path)
-    return 0
+    poll_interval = float(os.getenv("POLL_INTERVAL_SECONDS", "2"))
+    if poll_interval <= 0:
+        LOGGER.error("POLL_INTERVAL_SECONDS doit être supérieur à zéro")
+        return 2
+
+    try:
+        while True:
+            process_once(args.log_path, args.offset_path)
+            if args.once:
+                return 0
+            time.sleep(poll_interval)
+    except KeyboardInterrupt:
+        LOGGER.info("Arrêt du pipeline.")
+        return 0
 
 
 if __name__ == "__main__":

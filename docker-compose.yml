@@ -26,8 +26,8 @@ services:
     build:
       context: ./pipeline
       dockerfile: Dockerfile
-    command: ["python", "__main__.py", "--once"]
-    restart: "no"
+
+    restart: unless-stopped
 
     environment:
       COWRIE_LOG_PATH: /data/cowrie/cowrie.json
@@ -46,6 +46,7 @@ services:
       VIRUSTOTAL_REQUESTS_PER_MINUTE: "4"
       ABUSEIPDB_REQUESTS_PER_DAY: "1000"
 
+      POLL_INTERVAL_SECONDS: "2"
       LOG_LEVEL: INFO
       LOG_FILE: /app/logs/pipeline.log
 
