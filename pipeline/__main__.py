@@ -26,6 +26,7 @@ if str(SRC_PATH) not in sys.path:
 
 from miel.extraction import extract_events
 from miel.ingestion.reader import read_new_events
+from enrichment import enrich_records, initialize_service
 
 LOGGER = logging.getLogger("miel.pipeline")
 
@@ -51,8 +52,6 @@ def _configured_path(name: str) -> Path | None:
 
 def build_database_payload(normalized_events: list[dict[str, Any]]) -> dict[str, Any]:
     """Build the versioned payload exchanged with the database adapter."""
-    # Les champs enrichments et qualifications sont réservés aux étapes CTI
-    # et qualification, qui pourront compléter ce contrat plus tard.
     return {
         "schema_version": "1.0",
         "source": "miel-pipeline",
@@ -63,15 +62,15 @@ def build_database_payload(normalized_events: list[dict[str, Any]]) -> dict[str,
                 "event": item["event"],
                 "observables": item["observables"],
                 "artifacts": item["artifacts"],
-                "enrichments": [],
-                "qualifications": [],
+                "enrichments": item["enrichments"],
+                "qualifications": item["qualifications"],
             }
             for item in normalized_events
         ],
     }
 
 
-def process_once(log_path: Path, offset_path: Path) -> int:
+def process_once(log_path: Path, offset_path: Path, service: Any) -> int:
     """Process the newly available log entries and return the record count."""
     # Le lecteur avance l'offset uniquement sur les lignes complètes afin de
     # pouvoir reprendre proprement après un redémarrage.
@@ -83,6 +82,7 @@ def process_once(log_path: Path, offset_path: Path) -> int:
 
     print("\n--- Extraction et normalisation ---")
     normalized_events = extract_events(events)
+    enrich_records(normalized_events, service)
     payload = build_database_payload(normalized_events)
     print(f"{len(events)} événement(s) lu(s), {len(normalized_events)} record(s) à transmettre.")
 
@@ -130,6 +130,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    service = initialize_service()
     logging.basicConfig(
         level=os.getenv("LOG_LEVEL", "INFO"),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -146,7 +147,7 @@ def main() -> int:
 
     try:
         while True:
-            process_once(args.log_path, args.offset_path)
+            process_once(args.log_path, args.offset_path, service)
             if args.once:
                 return 0
             time.sleep(poll_interval)
