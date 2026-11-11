@@ -2,18 +2,15 @@ import hashlib
 import ipaddress
 import json
 import re
-from urllib.parse import urlsplit
 from urllib.parse import urlsplit, urlunsplit
 
 
-_URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
+_URL_PATTERN = re.compile(r"https?://[^\s\"'<>;&|)`$]+", re.IGNORECASE)
 _SHA256_PATTERN = re.compile(r"(?<![a-fA-F0-9])[a-fA-F0-9]{64}(?![a-fA-F0-9])")
 
 
 def _event_uid(event: dict) -> str:
-    event_uuid = event.get("uuid")
-    if event_uuid:
-        return str(event_uuid)
+    """Génère un identifiant stable et unique par événement en hachant son contenu canonique."""
     payload = json.dumps(event, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
@@ -26,14 +23,25 @@ def _normalized_ip(value: object) -> str | None:
 
 
 def _normalized_url(value: str) -> str:
-    parsed = urlsplit(value.rstrip(".,;:"))
+    cleaned = value.rstrip(".,;:!?)]")
+    parsed = urlsplit(cleaned)
     if not parsed.scheme or not parsed.netloc:
-        return value.rstrip(".,;:")
-    return parsed.geturl()
+        return cleaned
+    return urlunsplit((
+        parsed.scheme.lower(),
+        parsed.netloc.lower(),
+        parsed.path,
+        parsed.query,
+        parsed.fragment,
+    ))
 
 
-def _observable(observable_type: str, value: str) -> dict:
-    normalized_value = value.lower()
+def _observable(observable_type: str, value: str, normalized_value: str | None = None) -> dict:
+    if normalized_value is None:
+        if observable_type == "url":
+            normalized_value = _normalized_url(value)
+        else:
+            normalized_value = value.lower()
     return {
         "type": observable_type,
         "value": value,
@@ -65,7 +73,7 @@ def extract_event(event: dict) -> dict:
         _add_observable(observables, _observable("ip", source_ip))
 
     for match in _URL_PATTERN.findall(searchable_text):
-        _add_observable(observables, _observable("url", _normalized_url(match)))
+        _add_observable(observables, _observable("url", match.rstrip(".,;:!?)]")))
 
     hash_candidates = {
         str(event[field])
