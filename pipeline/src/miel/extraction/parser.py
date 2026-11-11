@@ -3,6 +3,7 @@ import ipaddress
 import json
 import re
 from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 
 _URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
