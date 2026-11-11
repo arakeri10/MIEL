@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from dotenv import load_dotenv
+
 # Le projet utilise une arborescence src, y compris lorsque le script est
 # lancé directement avec `python __main__.py`.
 PIPELINE_DIR = Path(__file__).resolve().parent
@@ -24,6 +26,7 @@ if str(SRC_PATH) not in sys.path:
 
 from miel.extraction import extract_events
 from miel.ingestion.reader import read_new_events
+from enrichment import enrich_records, initialize_service
 
 LOGGER = logging.getLogger("miel.pipeline")
 
@@ -38,10 +41,17 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def _configured_path(name: str) -> Path | None:
+    """Lit un chemin configuré dans l'environnement ou .env et le résout."""
+    configured = os.getenv(name)
+    if not configured:
+        return None
+    path = Path(configured)
+    return path if path.is_absolute() else (PIPELINE_DIR.parent / path).resolve()
+
+
 def build_database_payload(normalized_events: list[dict[str, Any]]) -> dict[str, Any]:
     """Build the versioned payload exchanged with the database adapter."""
-    # Les champs enrichments et qualifications sont réservés aux étapes CTI
-    # et qualification, qui pourront compléter ce contrat plus tard.
     return {
         "schema_version": "1.0",
         "source": "miel-pipeline",
@@ -52,15 +62,15 @@ def build_database_payload(normalized_events: list[dict[str, Any]]) -> dict[str,
                 "event": item["event"],
                 "observables": item["observables"],
                 "artifacts": item["artifacts"],
-                "enrichments": [],
-                "qualifications": [],
+                "enrichments": item["enrichments"],
+                "qualifications": item["qualifications"],
             }
             for item in normalized_events
         ],
     }
 
 
-def process_once(log_path: Path, offset_path: Path) -> int:
+def process_once(log_path: Path, offset_path: Path, service: Any) -> int:
     """Process the newly available log entries and return the record count."""
     # Le lecteur avance l'offset uniquement sur les lignes complètes afin de
     # pouvoir reprendre proprement après un redémarrage.
@@ -72,6 +82,7 @@ def process_once(log_path: Path, offset_path: Path) -> int:
 
     print("\n--- Extraction et normalisation ---")
     normalized_events = extract_events(events)
+    enrich_records(normalized_events, service)
     payload = build_database_payload(normalized_events)
     print(f"{len(events)} événement(s) lu(s), {len(normalized_events)} record(s) à transmettre.")
 
@@ -81,35 +92,45 @@ def process_once(log_path: Path, offset_path: Path) -> int:
 
 
 def parse_args() -> argparse.Namespace:
-    """Construit les options CLI, avec les variables Docker comme valeurs par défaut."""
+    """Construit les options CLI configurées depuis le fichier .env."""
+    load_dotenv(PIPELINE_DIR.parent / ".env")
+    load_dotenv()
     parser = argparse.ArgumentParser(description="Lecture et normalisation des logs Cowrie")
     parser.add_argument(
         "--log-path",
         type=Path,
-        default=Path(
-            os.getenv(
-                "COWRIE_LOG_PATH",
-                str(PIPELINE_DIR / "tests" / "fixtures" / "cowrie-sample.txt"),
-            )
-        ),
-        help="chemin du fichier JSONL Cowrie",
+        default=_configured_path("COWRIE_LOG_PATH"),
+        help="chemin du fichier JSONL Cowrie (défini par COWRIE_LOG_PATH dans .env)",
     )
     parser.add_argument(
         "--offset-path",
         type=Path,
-        default=Path(os.getenv("OFFSET_PATH", str(PIPELINE_DIR / ".offset"))),
-        help="fichier contenant l'offset de lecture",
+        default=_configured_path("OFFSET_PATH"),
+        help="fichier contenant l'offset de lecture (défini par OFFSET_PATH dans .env)",
     )
     parser.add_argument(
         "--once",
         action="store_true",
         help="traite le fichier une fois puis s'arrête",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+
+    if args.log_path is None:
+        parser.error(
+            "Chemin des logs Cowrie introuvable. "
+            "Définissez COWRIE_LOG_PATH dans le fichier .env ou passez --log-path."
+        )
+    if args.offset_path is None:
+        parser.error(
+            "Chemin de l'offset introuvable. "
+            "Définissez OFFSET_PATH dans le fichier .env ou passez --offset-path."
+        )
+    return args
 
 
 def main() -> int:
     args = parse_args()
+    service = initialize_service()
     logging.basicConfig(
         level=os.getenv("LOG_LEVEL", "INFO"),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -124,12 +145,15 @@ def main() -> int:
         LOGGER.error("POLL_INTERVAL_SECONDS doit être supérieur à zéro")
         return 2
 
-    while True:
-        process_once(args.log_path, args.offset_path)
-        if args.once:
-            return 0
-        # En mode Docker, on attend l'arrivée de nouvelles lignes dans le log.
-        time.sleep(poll_interval)
+    try:
+        while True:
+            process_once(args.log_path, args.offset_path, service)
+            if args.once:
+                return 0
+            time.sleep(poll_interval)
+    except KeyboardInterrupt:
+        LOGGER.info("Arrêt du pipeline.")
+        return 0
 
 
 if __name__ == "__main__":

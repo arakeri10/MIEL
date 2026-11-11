@@ -1,41 +1,43 @@
 import hashlib
-import ipaddress
 import json
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 
-_URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
+_URL_PATTERN = re.compile(r"https?://[^\s\"'<>;&|)`$]+", re.IGNORECASE)
 _SHA256_PATTERN = re.compile(r"(?<![a-fA-F0-9])[a-fA-F0-9]{64}(?![a-fA-F0-9])")
 
 
 def _event_uid(event: dict) -> str:
-    event_uuid = event.get("uuid")
-    if event_uuid:
-        return str(event_uuid)
+    """Génère un identifiant stable et unique par événement en hachant son contenu canonique."""
     payload = json.dumps(event, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _normalized_ip(value: object) -> str | None:
-    try:
-        return str(ipaddress.ip_address(str(value)))
-    except ValueError:
-        return None
-
-
 def _normalized_url(value: str) -> str:
-    parsed = urlsplit(value.rstrip(".,;:"))
+    cleaned = value.rstrip(".,;:!?)]")
+    parsed = urlsplit(cleaned)
     if not parsed.scheme or not parsed.netloc:
-        return value.rstrip(".,;:")
-    return parsed.geturl()
+        return cleaned
+    return urlunsplit((
+        parsed.scheme.lower(),
+        parsed.netloc.lower(),
+        parsed.path,
+        parsed.query,
+        parsed.fragment,
+    ))
 
 
-def _observable(observable_type: str, value: str) -> dict:
+def _observable(observable_type: str, value: str, normalized_value: str | None = None) -> dict:
+    if normalized_value is None:
+        if observable_type == "url":
+            normalized_value = _normalized_url(value)
+        else:
+            normalized_value = value
     return {
         "type": observable_type,
         "value": value,
-        "normalized_value": value.lower() if observable_type != "sha256" else value.lower(),
+        "normalized_value": normalized_value,
     }
 
 
@@ -58,20 +60,22 @@ def extract_event(event: dict) -> dict:
     observables: list[dict] = []
     artifacts: list[dict] = []
 
-    for field in ("src_ip", "dst_ip"):
-        normalized = _normalized_ip(event.get(field))
-        if normalized:
-            _add_observable(observables, _observable("ip", normalized))
+    source_ip = str(event["src_ip"]) if event.get("src_ip") is not None else None
+    if source_ip:
+        _add_observable(observables, _observable("ip", source_ip))
 
     for match in _URL_PATTERN.findall(searchable_text):
-        _add_observable(observables, _observable("url", _normalized_url(match)))
+        _add_observable(observables, _observable("url", match.rstrip(".,;:!?)]")))
 
-    for field in ("sha256", "shasum", "sha256sum", "hash"):
-        value = event.get(field)
-        candidates = [str(value)] if value else _SHA256_PATTERN.findall(searchable_text)
-        for candidate in candidates:
-            if _SHA256_PATTERN.fullmatch(candidate):
-                _add_observable(observables, _observable("sha256", candidate))
+    hash_candidates = {
+        str(event[field])
+        for field in ("sha256", "shasum", "sha256sum", "hash")
+        if event.get(field)
+    }
+    hash_candidates.update(_SHA256_PATTERN.findall(searchable_text))
+    for candidate in hash_candidates:
+        if _SHA256_PATTERN.fullmatch(candidate):
+            _add_observable(observables, _observable("sha256", candidate))
 
     username = event.get("username")
     password = event.get("password")
@@ -86,7 +90,7 @@ def extract_event(event: dict) -> dict:
 
     session = {
         "session_id": event.get("session"),
-        "src_ip": _normalized_ip(event.get("src_ip")),
+        "src_ip": source_ip,
         "src_port": event.get("src_port"),
         "dst_port": event.get("dst_port"),
         "sensor": event.get("sensor", "cowrie"),

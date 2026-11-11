@@ -18,6 +18,17 @@ MODULE_TITLES = {
     "test_virustotal.py": "API VirusTotal",
 }
 
+MODULE_TEST_PLANS = {
+    "test_reader.py": [
+        "offset absent ou invalide",
+        "offset negatif",
+        "lit les evenements et sauvegarde l'offset en octets (cas normal)",
+        "lignes JSON invalides/mauvais format",
+        "ligne incomplete",
+        "fichier tronque (reinitialise l'offset)",
+    ],
+}
+
 TEST_DESCRIPTIONS = {
     "test_check_ip_returns_normalized_data": "normalise une reponse IP",
     "test_check_ip_returns_quota_reached_on_429": "gere une limite de quota API",
@@ -32,6 +43,8 @@ TEST_DESCRIPTIONS = {
     "test_unsupported_type_raises_value_error": "refuse un type d'observable inconnu",
     "test_clients_initialized_once_and_reused": "reutilise les clients API",
     "test_extract_events_deduplicates_stable_event_ids": "supprime les evenements en double",
+    "test_extract_url_stops_at_shell_separators": "arrete la capture d'URL aux separateurs shell",
+    "test_extract_url_preserves_path_and_query_case": "preserve la casse du chemin et des parametres d'URL",
     "test_extracts_ip_command_credentials_url_and_hash": "extrait IP, commande, identifiants et hash",
     "test_package_importable": "verifie que le package est importable",
     "test_abuse_score_qualifies_malicious": "classe un score AbuseIPDB eleve",
@@ -61,6 +74,8 @@ TEST_RESULTS = {
     "test_unsupported_type_raises_value_error": "type inconnu refuse par validation",
     "test_clients_initialized_once_and_reused": "clients API reutilises",
     "test_extract_events_deduplicates_stable_event_ids": "2 entrees identiques -> 1 evenement",
+    "test_extract_url_stops_at_shell_separators": "URL separee des commandes shell (; | & etc.)",
+    "test_extract_url_preserves_path_and_query_case": "domaine en minuscules et chemin/requete intacts",
     "test_extracts_ip_command_credentials_url_and_hash": "2 IP, 1 URL, 1 hash et 3 artefacts extraits",
     "test_package_importable": "package miel importable",
     "test_abuse_score_qualifies_malicious": "score=75 -> malicious, regle=v1.0",
@@ -129,7 +144,7 @@ TEST_TECHNICAL_OUTPUT = {
         "sortie normalisee : 1 evenement conserve",
     ],
     "test_extracts_ip_command_credentials_url_and_hash": [
-        "IP normalisees : 203.0.113.10, 192.0.2.1",
+        "IP source normalisee : 203.0.113.10",
         "URL normalisee : https://example.com/payload",
         "artefacts : username, password_attempt, command",
     ],
@@ -199,6 +214,11 @@ def pytest_runtest_logstart(nodeid, location):
         if test_file not in MODULE_TITLES:
             title = title.replace("_", " ").capitalize()
         print(f"\n\n=== {title} ({test_file}) ===")
+        plan = MODULE_TEST_PLANS.get(test_file)
+        if plan:
+            print(f"{len(plan)} tests a effectuer :")
+            for index, description in enumerate(plan, start=1):
+                print(f"  test {index} : {description}")
         _last_test_file = test_file
 
 

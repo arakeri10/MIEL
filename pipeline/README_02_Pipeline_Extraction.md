@@ -20,11 +20,11 @@ Options disponibles :
 
 | Option | Description | Valeur par défaut |
 |---|---|---|
-| `--log-path` | fichier JSONL Cowrie | `COWRIE_LOG_PATH` ou `tests/fixtures/cowrie-sample.txt` |
-| `--offset-path` | fichier de reprise | `OFFSET_PATH` ou `.offset` |
-| `--once` | traite une seule fois | désactivé |
+| `--log-path` | fichier JSONL Cowrie | `COWRIE_LOG_PATH` dans `.env` |
+| `--offset-path` | fichier de reprise | `OFFSET_PATH` dans `.env` |
+| `--once` | traite une seule fois puis s'arrête | désactivé (boucle continue) |
 
-L'offset est sauvegardé après chaque lecture. En Docker, il est conservé dans
+L'offset est sauvegardé après chaque ligne complète. En Docker, il est conservé dans
 le volume `pipeline-state` pour éviter les doublons après redémarrage.
 
 ## Format envoyé à la BDD
@@ -55,8 +55,8 @@ le volume `pipeline-state` pour éviter les doublons après redémarrage.
 ```
 
 La BDD doit utiliser `event.event_uid` comme clé stable et unique pour
-l'idempotence. Les tableaux `enrichments` et `qualifications` sont vides tant
-que les étapes CTI et qualification ne sont pas branchées.
+l'idempotence. Les providers CTI sont conservés dans le dépôt, mais leur
+orchestration et la qualification seront branchées ultérieurement.
 
 ## Tests
 
@@ -65,9 +65,8 @@ python -m pytest tests\unit
 ```
 
 La configuration affiche une vérification simple, puis un résumé des résultats
-concrets : statuts API, nombres d'événements, observables extraits, offsets et
-qualifications. Les détails internes des tests sont capturés pour garder la
-console lisible.
+concrets : nombres d'événements, observables extraits et offsets. Les détails
+internes des tests sont capturés pour garder la console lisible.
 Pour diagnostiquer spécifiquement le lecteur et afficher ses messages,
 utiliser :
 
@@ -75,4 +74,5 @@ utiliser :
 python -m pytest tests\unit\test_reader.py -v -s
 ```
 
-Les tests couvrent la lecture incrémentale, la reprise par offset, l'extraction des IP/URL/hash, les artefacts comportementaux, l'enrichissement et la qualification.
+Les tests couvrent la lecture incrémentale, la reprise par offset et
+l'extraction des IP/URL/hash et des artefacts comportementaux.

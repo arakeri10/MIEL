@@ -353,11 +353,6 @@ def test_invalid_response_returns_error(function, body, error):
     assert (result["status"], result["error"]) == ("error", error)
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    strict=True,
-    reason="Écart au contrat §8 : ce JSON fait planter le client au lieu de renvoyer status=error",
-)
 @pytest.mark.parametrize(("function", "body"), [
     ("abuseipdb.check_ip", b"[]"),
     ("virustotal.check_ip", b'{"data": {"attributes": null}}'),

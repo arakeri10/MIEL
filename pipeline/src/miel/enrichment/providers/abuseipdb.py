@@ -76,7 +76,7 @@ class AbuseIPDBClient:
         except requests.Timeout:
             return build_result(PROVIDER, observable_id, "error", requested_at, error="timeout")
 
-        except (requests.RequestException, ValueError):
+        except (requests.RequestException, AttributeError, ValueError):
             return build_result(PROVIDER, observable_id, "error", requested_at, error="request_failed")
 
         if not isinstance(data, dict):

@@ -75,7 +75,7 @@ class VirusTotalClient:
         except requests.Timeout:
             return build_result(PROVIDER, observable_id, "error", requested_at, error="timeout")
 
-        except (requests.RequestException, KeyError, TypeError, ValueError):
+        except (requests.RequestException, AttributeError, KeyError, TypeError, ValueError):
             return build_result(PROVIDER, observable_id, "error", requested_at, error="request_failed")
 
         return build_result(PROVIDER, observable_id, "enriched", requested_at, data=data)
