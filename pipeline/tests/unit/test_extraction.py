@@ -33,7 +33,7 @@ class ExtractionTests(unittest.TestCase):
             {
                 ("ip", "203.0.113.10"),
                 ("url", "https://example.com/payload"),
-                ("sha256", "a" * 64),
+                ("sha256", "A" * 64),
             },
         )
         self.assertEqual(

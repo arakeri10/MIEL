@@ -1,5 +1,4 @@
 import hashlib
-import ipaddress
 import json
 import re
 from urllib.parse import urlsplit, urlunsplit
@@ -13,13 +12,6 @@ def _event_uid(event: dict) -> str:
     """Génère un identifiant stable et unique par événement en hachant son contenu canonique."""
     payload = json.dumps(event, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
-def _normalized_ip(value: object) -> str | None:
-    try:
-        return str(ipaddress.ip_address(str(value)))
-    except ValueError:
-        return None
 
 
 def _normalized_url(value: str) -> str:
@@ -41,7 +33,7 @@ def _observable(observable_type: str, value: str, normalized_value: str | None =
         if observable_type == "url":
             normalized_value = _normalized_url(value)
         else:
-            normalized_value = value.lower()
+            normalized_value = value
     return {
         "type": observable_type,
         "value": value,
@@ -68,7 +60,7 @@ def extract_event(event: dict) -> dict:
     observables: list[dict] = []
     artifacts: list[dict] = []
 
-    source_ip = _normalized_ip(event.get("src_ip"))
+    source_ip = str(event["src_ip"]) if event.get("src_ip") is not None else None
     if source_ip:
         _add_observable(observables, _observable("ip", source_ip))
 
