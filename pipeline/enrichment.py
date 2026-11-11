@@ -12,6 +12,7 @@ from miel.enrichment import (
     InMemoryEnrichmentCache,
     RateLimiter,
 )
+from miel.qualification import qualify_observable
 
 def initialize_clients():
     load_dotenv()
@@ -54,6 +55,25 @@ def initialize_service() -> EnrichmentService:
         }),
         retries=retries,
     )
+
+def enrich_records(records: list[dict], service: EnrichmentService) -> list[dict]:
+    """Fill each extracted record's enrichments and qualifications in place."""
+    for record in records:
+        observables = record["observables"]
+        for observable in observables:
+            # Stable id (not a counter): cached results keep the id of the first lookup.
+            observable["id"] = f'{observable["type"]}:{observable["normalized_value"]}'
+        results = service.enrich(observables)
+        record["enrichments"] = results
+        record["qualifications"] = [
+            qualify_observable(
+                observable,
+                [r for r in results if r.get("observable_id") == observable["id"]],
+            )
+            for observable in observables
+        ]
+    return records
+
 
 def enrich_observable(
     observable_id: int,
