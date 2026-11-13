@@ -2,12 +2,12 @@ name: CI Deploy
 
 on:
   pull_request:
-    paths: ["docker-compose.yml", ".gitattributes", "Dockerfile", ".dockerignore",
+    paths: ["docker-compose.yml", "Dockerfile", ".dockerignore",
             "app/**", "requirements.txt", "grafana/**",
             "postgres/**", ".env.example", ".github/workflows/ci-deploy.yml"]
   push:
     branches: [main]
-    paths: ["docker-compose.yml", ".gitattributes", "Dockerfile", ".dockerignore",
+    paths: ["docker-compose.yml", "Dockerfile", ".dockerignore",
             "app/**", "requirements.txt", "grafana/**",
             "postgres/**", ".env.example", ".github/workflows/ci-deploy.yml"]
 
