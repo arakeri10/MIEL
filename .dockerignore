@@ -1,0 +1,6 @@
+# Le contexte de build est la racine du dépôt : n'envoyer au daemon Docker
+# que ce dont l'image du pipeline a besoin (jamais .env, .git ou data/).
+*
+!app/
+!requirements.txt
+**/__pycache__
