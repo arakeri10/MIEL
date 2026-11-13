@@ -12,7 +12,8 @@ __pycache__/
 
 # Runtime
 logs/
-data/
+data/*
+!data/.gitkeep
 payloads/
 quarantine/
 

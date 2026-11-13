@@ -1,4 +1,0 @@
-# Les scripts lancés dans les conteneurs Linux doivent garder des fins de ligne LF,
-# même quand le dépôt est cloné sous Windows (sinon : "env: 'bash\r': No such file").
-*.sh   text eol=lf
-Dockerfile text eol=lf

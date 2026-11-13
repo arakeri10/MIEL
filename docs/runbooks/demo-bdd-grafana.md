@@ -130,7 +130,7 @@ Problèmes déjà rencontrés pendant l'intégration, avec leur cause.
 | `relation "sessions" does not exist` | Le schéma n'a jamais été créé. Postgres ne lance l'init **que si le volume est vide** : si le premier lancement a échoué, il affiche ensuite `Skipping initialization`. | Corriger la cause du premier échec, puis `docker compose down -v` et relancer. Ou `python database/miel_db.py start`, qui rejoue l'init. |
 | Grafana : test de la datasource en échec (`password authentication failed`) | Le compte `miel_grafana` n'a pas été activé (init échouée), ou le mot de passe a changé dans `.env` après la création de la base. | Réinitialiser (étape 5). |
 | `miel_db.py` : service introuvable | Le script cherchait par défaut un service `db`, le compose l'appelle `postgres`. | Corrigé (défaut `postgres`). Sinon : `--service postgres`. |
-| Panels en erreur « relation v_events does not exist » | Ancienne version du dashboard, écrite pour le schéma factice de `grafana/lab/`. | Utiliser la version à jour, qui lit les vues `grafana_*` (voir [grafana/QUERIES.md](../../grafana/QUERIES.md)). |
+| Panels en erreur « relation v_events does not exist » | Ancienne version du dashboard, écrite pour l'ancien schéma factice de labo (`grafana/lab/`, supprimé). | Utiliser la version à jour, qui lit les vues `grafana_*` (voir [grafana/QUERIES.md](../../grafana/QUERIES.md)). |
 
 Commandes utiles :
 

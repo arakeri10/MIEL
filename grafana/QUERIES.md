@@ -2,7 +2,7 @@
 
 Dashboard : `grafana/dashboards/miel-vue-ensemble.json`. Datasource : `MIEL PostgreSQL` (uid `miel-postgres`), utilisateur `miel_grafana` (lecture seule, **vues `grafana_*` uniquement**).
 
-Les vues viennent de la migration `database/migrations/001_initial_schema.sql` (section 12). Elles sont l'interface entre la base et Grafana : on n'interroge jamais les tables directement, et on ne modifie pas la base pour un besoin Grafana (si une donnée manque, on demande une nouvelle vue dans une migration suivante).
+Les vues viennent de la migration `postgres/migrations/001_initial_schema.sql` (section 12). Elles sont l'interface entre la base et Grafana : on n'interroge jamais les tables directement, et on ne modifie pas la base pour un besoin Grafana (si une donnée manque, on demande une nouvelle vue dans une migration suivante).
 
 Macros Grafana utilisées :
 - `$__timeFilter(col)` : remplacée par `col BETWEEN <début> AND <fin>` de la plage de temps choisie en haut à droite.

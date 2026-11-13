@@ -2,11 +2,13 @@ name: CI Deploy
 
 on:
   pull_request:
-    paths: ["docker-compose.yml", ".gitattributes", "pipeline/**", "grafana/**",
+    paths: ["docker-compose.yml", ".gitattributes", "Dockerfile", ".dockerignore",
+            "app/**", "requirements.txt", "grafana/**",
             "database/**", ".env.example", ".github/workflows/ci-deploy.yml"]
   push:
     branches: [main]
-    paths: ["docker-compose.yml", ".gitattributes", "pipeline/**", "grafana/**",
+    paths: ["docker-compose.yml", ".gitattributes", "Dockerfile", ".dockerignore",
+            "app/**", "requirements.txt", "grafana/**",
             "database/**", ".env.example", ".github/workflows/ci-deploy.yml"]
 
 jobs:
@@ -28,14 +30,14 @@ jobs:
       - name: Analyser le Dockerfile
         uses: docker/build-push-action@v7
         with:
-          context: pipeline
+          context: .
           call: check
 
       - name: Construire l'image du pipeline
         run: docker compose build
 
       # Smoke test : pour l'instant seulement postgres + grafana, car le pipeline
-      # n'a pas encore de point d'entrée (pipeline/__main__.py).
+      # n'a pas encore de point d'entrée (app/__main__.py).
       # Remettre "docker compose up -d --wait ..." sans nom de service quand il existera.
       - name: Démarrer postgres + grafana
         run: docker compose up -d --wait --wait-timeout 120 postgres grafana

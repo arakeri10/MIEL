@@ -2,10 +2,12 @@ name: CI Pipeline
 
 on:
   pull_request:
-    paths: ["pipeline/**", ".github/workflows/ci-pipeline.yml"]
+    paths: ["app/**", "tests/**", "demo/**", "requirements.txt",
+            ".github/workflows/ci-pipeline.yml"]
   push:
     branches: [main]
-    paths: ["pipeline/**", ".github/workflows/ci-pipeline.yml"]
+    paths: ["app/**", "tests/**", "demo/**", "requirements.txt",
+            ".github/workflows/ci-pipeline.yml"]
 
 jobs:
   ruff:
@@ -18,7 +20,7 @@ jobs:
         uses: astral-sh/ruff-action@v3
         with:
           args: "check"
-          src: "pipeline"
+          src: "app tests demo"
 
 
   tests:
@@ -31,13 +33,12 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-          cache: pip 
-          cache-dependency-path: pipeline/requirements.txt
+          cache: pip
+          cache-dependency-path: requirements.txt
 
       - name: Installer les dépendances
-        run: pip install -r pipeline/requirements.txt pytest
+        run: pip install -r requirements.txt pytest
 
+      # "python -m pytest" ajoute la racine au chemin d'import (package app).
       - name: Lancer les tests unitaires
-        run: pytest pipeline/tests/unit
-        env:
-          PYTHONPATH: pipeline/src
+        run: python -m pytest tests

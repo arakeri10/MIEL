@@ -1,0 +1,101 @@
+# Pipeline MIEL
+
+Le pipeline lit les logs JSONL de Cowrie, extrait les événements, normalise
+les observables et prépare les données pour PostgreSQL.
+
+## Organisation du code
+
+Un dossier par étape, sous `app/` à la racine du dépôt :
+
+| Module | Rôle |
+|---|---|
+| `app/__main__.py` | point d'entrée (`python -m app`), enchaîne les étapes |
+| `app/parsing/parsing.py` | lecture incrémentale des logs Cowrie (offset) et extraction des indicateurs |
+| `app/enrichment/enrichment.py` | service d'enrichissement (cache, quotas, retries) et initialisation depuis `.env` |
+| `app/enrichment/API/` | un client par API : `abuseipdb.py`, `virustotal.py`, format commun dans `results.py` |
+| `app/qualification/qualification.py` | verdict par observable à partir des enrichissements |
+| `app/database/database.py` | payload versionné transmis à l'adaptateur PostgreSQL |
+| `app/reporting/` | réservé aux rapports (format à choisir) |
+
+## Utilisation
+
+Depuis la racine du dépôt :
+
+```powershell
+python -m pip install -r requirements.txt
+python -m app --once --log-path tests/fixtures/cowrie-sample.txt --offset-path data/.offset-essai
+```
+
+Démo complète (tests de lecture puis pipeline sur `demo/sample_data/`) :
+
+```powershell
+python demo/demo.py
+```
+
+Le mode `--once` traite le fichier puis s'arrête. Sans cette option, le
+pipeline reste actif et relit le fichier selon `POLL_INTERVAL_SECONDS`
+(deux secondes par défaut).
+
+Options disponibles :
+
+| Option | Description | Valeur par défaut |
+|---|---|---|
+| `--log-path` | fichier JSONL Cowrie | `COWRIE_LOG_PATH` dans `.env` |
+| `--offset-path` | fichier de reprise | `OFFSET_PATH` dans `.env` |
+| `--once` | traite une seule fois puis s'arrête | désactivé (boucle continue) |
+
+L'offset est sauvegardé après chaque ligne complète. En Docker, il est conservé dans
+le volume `pipeline-state` pour éviter les doublons après redémarrage.
+
+## Format envoyé à la BDD
+
+```json
+{
+  "schema_version": "1.0",
+  "source": "miel-pipeline",
+  "generated_at": "...",
+  "records": [
+    {
+      "session": {},
+      "event": {
+        "event_uid": "...",
+        "session_id": "...",
+        "event_type": "...",
+        "source_event_type": "...",
+        "occurred_at": "...",
+        "raw_event": {}
+      },
+      "observables": [],
+      "artifacts": [],
+      "enrichments": [],
+      "qualifications": []
+    }
+  ]
+}
+```
+
+La BDD doit utiliser `event.event_uid` comme clé stable et unique pour
+l'idempotence. Les providers CTI sont conservés dans le dépôt, mais leur
+orchestration et la qualification seront branchées ultérieurement.
+
+## Tests
+
+Depuis la racine du dépôt (`python -m pytest` ajoute la racine au chemin
+d'import, ce qui rend le package `app` importable) :
+
+```powershell
+python -m pytest
+```
+
+La configuration affiche une vérification simple, puis un résumé des résultats
+concrets : nombres d'événements, observables extraits et offsets. Les détails
+internes des tests sont capturés pour garder la console lisible.
+Pour diagnostiquer spécifiquement le lecteur et afficher ses messages,
+utiliser :
+
+```powershell
+python -m pytest tests/test_parsing.py -v -s
+```
+
+Les tests couvrent la lecture incrémentale, la reprise par offset et
+l'extraction des IP/URL/hash et des artefacts comportementaux.
