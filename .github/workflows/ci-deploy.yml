@@ -4,12 +4,12 @@ on:
   pull_request:
     paths: ["docker-compose.yml", ".gitattributes", "Dockerfile", ".dockerignore",
             "app/**", "requirements.txt", "grafana/**",
-            "database/**", ".env.example", ".github/workflows/ci-deploy.yml"]
+            "postgres/**", ".env.example", ".github/workflows/ci-deploy.yml"]
   push:
     branches: [main]
     paths: ["docker-compose.yml", ".gitattributes", "Dockerfile", ".dockerignore",
             "app/**", "requirements.txt", "grafana/**",
-            "database/**", ".env.example", ".github/workflows/ci-deploy.yml"]
+            "postgres/**", ".env.example", ".github/workflows/ci-deploy.yml"]
 
 jobs:
   deploy-check:
