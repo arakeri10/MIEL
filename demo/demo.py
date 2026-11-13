@@ -131,7 +131,7 @@ def run_tests(tests_dir):
             continue
         try:
             mod = load(f)
-        except Exception:
+        except Exception:  # noqa: BLE001 - un fichier de test cassé ne doit pas arrêter la démo
             print(f"[ERREUR import] {f}"); traceback.print_exc(); ko += 1
             continue
 
@@ -185,7 +185,7 @@ def run_tests(tests_dir):
                 _print_details(name)
                 print(f"  [OK] {result}")
                 print()
-            except Exception:
+            except Exception:  # noqa: BLE001 - toute erreur d'un test compte comme un échec
                 ko += 1
                 print(f"  [ECHEC] {name}")
                 print()

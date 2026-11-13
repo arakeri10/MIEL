@@ -5,7 +5,6 @@ import requests
 
 from .results import build_result, utc_now
 
-
 API_URL = "https://www.virustotal.com/api/v3"
 PROVIDER = "virustotal"
 

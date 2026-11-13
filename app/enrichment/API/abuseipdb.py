@@ -2,7 +2,6 @@ import requests
 
 from .results import build_result, utc_now
 
-
 API_URL = "https://api.abuseipdb.com/api/v2/check"
 PROVIDER = "abuseipdb"
 

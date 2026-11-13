@@ -1,10 +1,11 @@
 import unittest
+from typing import ClassVar
 
 from app.qualification.qualification import QualificationConfig, qualify_observable
 
 
 class QualificationTests(unittest.TestCase):
-    observable = {"type": "ip", "normalized_value": "203.0.113.10"}
+    observable: ClassVar[dict] = {"type": "ip", "normalized_value": "203.0.113.10"}
 
     def test_abuse_score_qualifies_malicious(self):
         result = qualify_observable(
