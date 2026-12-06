@@ -2,28 +2,38 @@ name: CI Deploy
 
 on:
   pull_request:
-    paths: ["docker-compose.yml", "Dockerfile", ".dockerignore",
-            "app/**", "requirements.txt", "grafana/**",
-            "postgres/**", ".env.example", ".github/workflows/ci-deploy.yml"]
+    paths: ["docker-compose.yml", "Dockerfile", ".dockerignore", ".gitattributes",
+            "app/**", "requirements.txt", "grafana/**", "postgres/**",
+            "deploy/**", "tests/integration/**", ".env.example",
+            ".github/workflows/ci-deploy.yml"]
   push:
     branches: [main]
-    paths: ["docker-compose.yml", "Dockerfile", ".dockerignore",
-            "app/**", "requirements.txt", "grafana/**",
-            "postgres/**", ".env.example", ".github/workflows/ci-deploy.yml"]
+    paths: ["docker-compose.yml", "Dockerfile", ".dockerignore", ".gitattributes",
+            "app/**", "requirements.txt", "grafana/**", "postgres/**",
+            "deploy/**", "tests/integration/**", ".env.example",
+            ".github/workflows/ci-deploy.yml"]
+  workflow_dispatch:
+
+env:
+  # Projet Compose utilisé par les tests d'intégration et les mesures.
+  MIEL_COMPOSE_PROJECT: miel-it
 
 jobs:
   deploy-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
-      # Le compose et le .env sont à la racine du dépôt
+      # .env de CI : mots de passe aléatoires à la place des CHANGE_ME
       - name: Créer un .env de test
-        run: cp .env.example .env
+        run: sed "s/=CHANGE_ME$/=ci$(openssl rand -hex 12)/" .env.example > .env
 
-      # Vérifier le docker-compose
       - name: Valider docker-compose.yml
         run: docker compose config --quiet
+
+      - name: Analyser les scripts shell (shellcheck)
+        run: shellcheck deploy/*.sh postgres/*.sh
 
       # Format du Dockerfile
       - uses: docker/setup-buildx-action@v4
@@ -33,24 +43,44 @@ jobs:
           context: .
           call: check
 
-      - name: Construire l'image du pipeline
-        run: docker compose build
+      - name: Installer Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
 
-      # Smoke test : pour l'instant seulement postgres + grafana, car le pipeline
-      # n'a pas encore de point d'entrée (app/__main__.py).
-      # Remettre "docker compose up -d --wait ..." sans nom de service quand il existera.
-      - name: Démarrer postgres + grafana
-        run: docker compose up -d --wait --wait-timeout 120 postgres grafana
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
 
-      - name: Vérifier que le schéma est créé et lisible par Grafana
-        run: |
-          docker compose exec -T postgres sh -c \
-            'psql -v ON_ERROR_STOP=1 -U miel_grafana -d "$POSTGRES_DB" -c "SELECT count(*) FROM grafana_attack_events;"'
+      # Démarre toute la stack, vérifie santé, flux Cowrie -> pipeline,
+      # droits Grafana, reprise après crash, persistance, secret manquant.
+      - name: Tests d'intégration de la stack
+        run: python -m pytest tests/integration -v
+        env:
+          MIEL_INTEGRATION: "1"
+          MIEL_IT_KEEP: "1"
+
+      # Mesures courtes (1 run) : trace de performance de chaque version.
+      # Runner GitHub (amd64) : non représentatif du Raspberry Pi.
+      - name: Mesures rapides
+        run: >
+          python tests/integration/measure.py --runs 1 --samples 3
+          --only startup_warm,resources,e2e,recovery
+          --out measure-results --keep
+
+      - name: Publier les mesures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mesures-${{ github.sha }}
+          path: measure-results/
+          if-no-files-found: ignore
 
       - name: Afficher les logs si échec
         if: failure()
-        run: docker compose logs
+        run: docker compose -p "$MIEL_COMPOSE_PROJECT" logs
 
       - name: Arrêter la stack
         if: always()
-        run: docker compose down -v
+        run: docker compose -p "$MIEL_COMPOSE_PROJECT" down -v

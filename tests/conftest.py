@@ -10,6 +10,7 @@ MODULE_TITLES = {
     "test_enrichment.py": "Enrichissement (service, orchestration, configuration, API)",
     "test_parsing.py": "Lecture incrementale, offset et extraction",
     "test_qualification.py": "Qualification des observables",
+    "test_stack.py": "Integration de la stack Docker (Cowrie, pipeline, PostgreSQL, Grafana)",
 }
 
 MODULE_TEST_PLANS = {
@@ -253,7 +254,10 @@ def pytest_terminal_summary(terminalreporter):
             for line in TEST_TECHNICAL_OUTPUT.get(test_name, []):
                 terminalreporter.write_line(f"      {line}")
         result = TEST_RESULTS.get(test_name, "assertions verifiees")
-        status = "OK" if report.passed else "ECHEC"
+        if hasattr(report, "wasxfail"):
+            status = "ECHEC ATTENDU" if report.skipped else "PASSE (attendu en echec)"
+        else:
+            status = "OK" if report.passed else "ECHEC"
         terminalreporter.write_line(f"  [{status}] {result}")
 
 

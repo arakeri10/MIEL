@@ -1,4 +1,12 @@
 name: miel
+
+# Options communes : rotation des logs Docker (évite de remplir la carte SD du Pi).
+x-logging: &default-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   cowrie:
     # Multi-arch index digest (amd64 + arm64) resolved from cowrie/cowrie:latest
@@ -6,19 +14,29 @@ services:
     restart: unless-stopped
     environment:
       COWRIE_TELNET_ENABLED: "yes"
+    # Par défaut, Cowrie n'écoute que sur la machine locale (poste de dev).
+    # Sur le Raspberry Pi, et seulement là : COWRIE_BIND_ADDR=0.0.0.0 et
+    # COWRIE_SSH_PORT=22 / COWRIE_TELNET_PORT=23 dans le .env (voir .env.example).
     ports:
-      - "0.0.0.0:22:2222"
-      - "0.0.0.0:23:2223"
+      - "${COWRIE_BIND_ADDR:-127.0.0.1}:${COWRIE_SSH_PORT:-2222}:2222"
+      - "${COWRIE_BIND_ADDR:-127.0.0.1}:${COWRIE_TELNET_PORT:-2223}:2223"
     volumes:
       - cowrie-logs:/cowrie/cowrie-git/var/log/cowrie
       - cowrie-downloads:/cowrie/cowrie-git/var/lib/cowrie/downloads
+    # L'image n'a pas de shell : on utilise le Python de Cowrie pour vérifier que
+    # le port 2222 (0x08AE) est en écoute (état 0A) dans /proc/net/tcp.
+    # Surtout PAS de connexion au port : Cowrie l'enregistrerait comme une attaque.
+    healthcheck:
+      test: ["CMD", "/cowrie/cowrie-env/bin/python3", "-c",
+             "import os, sys; f = [p for p in ('/proc/net/tcp', '/proc/net/tcp6') if os.path.exists(p)]; rows = [l.split() for p in f for l in open(p).readlines()[1:]]; sys.exit(0 if any(r[1].endswith(':08AE') and r[3] == '0A' for r in rows) else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
     networks:
       - dmz
-    logging:
-      driver: local
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *default-logging
     mem_limit: 512m
 
 
@@ -32,28 +50,39 @@ services:
     environment:
       COWRIE_LOG_PATH: /data/cowrie/cowrie.json
       OFFSET_PATH: /app/state/.offset
+      # Fichier mis à jour à chaque tour de boucle, lu par le healthcheck.
+      HEARTBEAT_PATH: /app/state/.heartbeat
 
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       POSTGRES_DB: ${POSTGRES_DB:?required}
-      POSTGRES_USER: ${POSTGRES_USER:?required}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      # Le pipeline utilise le compte applicatif, jamais le compte admin.
+      POSTGRES_USER: miel_app
+      POSTGRES_PASSWORD: ${MIEL_APP_PASSWORD:?required}
 
       VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}
       ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
-      ENRICHMENT_CACHE_TTL_SECONDS: "86400"
-      ENRICHMENT_RETRIES: "1"
-      VIRUSTOTAL_REQUESTS_PER_MINUTE: "4"
-      ABUSEIPDB_REQUESTS_PER_DAY: "1000"
+      ENRICHMENT_CACHE_TTL_SECONDS: ${ENRICHMENT_CACHE_TTL_SECONDS:-86400}
+      ENRICHMENT_RETRIES: ${ENRICHMENT_RETRIES:-1}
+      VIRUSTOTAL_REQUESTS_PER_MINUTE: ${VIRUSTOTAL_REQUESTS_PER_MINUTE:-4}
+      ABUSEIPDB_REQUESTS_PER_DAY: ${ABUSEIPDB_REQUESTS_PER_DAY:-1000}
 
-      POLL_INTERVAL_SECONDS: "2"
+      POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-2}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      LOG_FILE: /app/logs/pipeline.log
 
     volumes:
       - cowrie-logs:/data/cowrie:ro
-      - pipeline-logs:/app/logs
       - pipeline-state:/app/state
+
+    # Sain si le heartbeat a moins de 60 s (le pipeline boucle toutes les 2 s).
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import os, sys, time; p = os.environ['HEARTBEAT_PATH']; sys.exit(0 if os.path.exists(p) and time.time() - os.path.getmtime(p) < 60 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 2s
 
     depends_on:
       postgres:
@@ -61,6 +90,8 @@ services:
 
     networks:
       - backend
+    logging: *default-logging
+    mem_limit: 256m
 
 
   postgres:
@@ -71,8 +102,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?required}
       POSTGRES_USER: ${POSTGRES_USER:?required}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
-      MIEL_APP_PASSWORD: ${MIEL_APP_PASSWORD}
-      MIEL_GRAFANA_PASSWORD: ${MIEL_GRAFANA_PASSWORD}
+      MIEL_APP_PASSWORD: ${MIEL_APP_PASSWORD:?required}
+      MIEL_GRAFANA_PASSWORD: ${MIEL_GRAFANA_PASSWORD:?required}
 
     volumes:
       - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/init-roles.sh:ro
@@ -85,23 +116,29 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+      start_interval: 2s
 
     networks:
       - backend
+    logging: *default-logging
+    mem_limit: 512m
 
 
   grafana:
-    image: grafana/grafana:latest
+    # Version figée : celle sur laquelle le dashboard a été testé.
+    image: grafana/grafana:13.3.0
     restart: unless-stopped
 
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
 
     environment:
       GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:?required}
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       MIEL_GRAFANA_PASSWORD: ${MIEL_GRAFANA_PASSWORD:?required}
       POSTGRES_DB: ${POSTGRES_DB:?required}
 
@@ -110,8 +147,22 @@ services:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
 
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
     networks:
       - backend
+    logging: *default-logging
+    mem_limit: 512m
 
 
 networks:
@@ -123,5 +174,4 @@ volumes:
   cowrie-downloads:
   postgres-data:
   grafana-data:
-  pipeline-logs:
   pipeline-state:

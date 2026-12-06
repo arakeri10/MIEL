@@ -1,0 +1,23 @@
+# Démarre la stack MIEL au boot du Raspberry Pi, après Docker.
+# Installé par deploy/install-pi.sh, qui remplace @MIEL_DIR@ par le chemin du dépôt.
+#
+# Les conteneurs ont déjà "restart: unless-stopped" ; ce service ajoute :
+#   - un démarrage garanti après "docker compose down" puis reboot ;
+#   - un état lisible : systemctl status miel / journalctl -u miel.
+[Unit]
+Description=MIEL honeypot (Cowrie, pipeline, PostgreSQL, Grafana)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=@MIEL_DIR@
+ExecStart=/usr/bin/docker compose up -d --wait --wait-timeout 300
+ExecStop=/usr/bin/docker compose down
+TimeoutStartSec=420
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target
