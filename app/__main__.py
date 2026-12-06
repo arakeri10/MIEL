@@ -40,6 +40,20 @@ def _configured_path(name: str) -> Path | None:
     return path if path.is_absolute() else (REPO_DIR / path).resolve()
 
 
+def touch_heartbeat() -> None:
+    """Met à jour le fichier HEARTBEAT_PATH, lu par le healthcheck Docker.
+
+    Sans HEARTBEAT_PATH (exécution locale), ne fait rien.
+    """
+    heartbeat = os.getenv("HEARTBEAT_PATH")
+    if not heartbeat:
+        return
+    try:
+        Path(heartbeat).touch()
+    except OSError as exc:
+        LOGGER.warning("Heartbeat impossible à écrire (%s) : %s", heartbeat, exc)
+
+
 def process_once(log_path: Path, offset_path: Path, service: Any) -> int:
     """Process the newly available log entries and return the record count."""
     # Le lecteur avance l'offset uniquement sur les lignes complètes afin de
@@ -106,17 +120,27 @@ def main() -> int:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
 
-    if not args.log_path.exists():
-        LOGGER.error("Fichier Cowrie introuvable : %s", _display_path(args.log_path))
-        return 1
-
     poll_interval = float(os.getenv("POLL_INTERVAL_SECONDS", "2"))
     if poll_interval <= 0:
         LOGGER.error("POLL_INTERVAL_SECONDS doit être supérieur à zéro")
         return 2
 
+    if not args.log_path.exists():
+        if args.once:
+            LOGGER.error("Fichier Cowrie introuvable : %s", _display_path(args.log_path))
+            return 1
+        
+        LOGGER.info(
+            "En attente du fichier Cowrie %s (aucune connexion reçue pour l'instant)",
+            _display_path(args.log_path),
+        )
+
     try:
+        while not args.once and not args.log_path.exists():
+            touch_heartbeat()
+            time.sleep(poll_interval)
         while True:
+            touch_heartbeat()
             process_once(args.log_path, args.offset_path, service)
             if args.once:
                 return 0
