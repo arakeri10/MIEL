@@ -31,6 +31,7 @@ services:
 
     environment:
       COWRIE_LOG_PATH: /data/cowrie/cowrie.json
+      OFFSET_PATH: /app/state/.offset
 
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
@@ -52,6 +53,7 @@ services:
     volumes:
       - cowrie-logs:/data/cowrie:ro
       - pipeline-logs:/app/logs
+      - pipeline-state:/app/state
 
     depends_on:
       postgres:
@@ -121,3 +123,4 @@ volumes:
   postgres-data:
   grafana-data:
   pipeline-logs:
+  pipeline-state:

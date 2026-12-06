@@ -13,8 +13,8 @@ Cible de déploiement : Raspberry Pi 5. Tout tourne dans Docker, orchestré par 
 
 | Liaison | État |
 |---|---|
-| PostgreSQL → Grafana | ✅ intégrée et testée (données de démo, poste de dev Windows) |
-| Pipeline → PostgreSQL | ⏳ à faire : le module `pipeline/src/miel/storage/` et le point d'entrée `__main__.py` n'existent pas encore |
+| PostgreSQL → Grafana | intégrée et testée (données de démo, poste de dev Windows) |
+| Pipeline → PostgreSQL | extraction et payload JSON disponibles ; adaptateur PostgreSQL à brancher |
 | Cowrie → Pipeline | ⏳ à tester une fois la liaison précédente faite |
 | Déploiement sur le Raspberry Pi | ⏳ à faire |
 
