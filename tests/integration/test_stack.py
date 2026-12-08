@@ -95,20 +95,76 @@ def test_grafana_datasource_and_dashboard_are_provisioned():
     assert search_status == 200 and titles
 
 
-# ------------------------------------------------- flux Cowrie -> pipeline
+# --------------------------------------- flux Cowrie -> pipeline -> PostgreSQL
 
-def test_injected_cowrie_events_are_read_by_pipeline(shared):
-    """Sans réseau : on écrit une session factice dans cowrie.json."""
+def _count(sql: str) -> int:
+    return int(stack.scalar(sql) or 0)
+
+
+def _session_event_count(session: str) -> int:
+    return _count(f"SELECT count(*) FROM events WHERE session_id = '{session}';")
+
+
+def test_injected_cowrie_events_are_written_to_postgres(shared):
+    """Sans réseau : une session factice est écrite dans cowrie.json, puis lue en base.
+
+    L'offset n'avance qu'après l'écriture en base : quand il a bougé, les données
+    doivent déjà être dans PostgreSQL.
+    """
     session, lines = stack.fake_session_lines()
     before = stack.pipeline_offset()
-    since = _now()
     stack.inject_cowrie_events(lines)
     after, delay = stack.wait_offset_above(before)
-    time.sleep(1)
-    logs = stack.pipeline_logs_since(since)
+    row = stack.scalar(
+        "SELECT host(src_ip) || '|' || event_count || '|' || (ended_at IS NOT NULL) || '|' || protocol"
+        f" FROM sessions WHERE session_id = '{session}';"
+    )
+    types = stack.scalar(
+        "SELECT string_agg(event_type, ',' ORDER BY event_type) FROM events"
+        f" WHERE session_id = '{session}';"
+    )
+    artifacts = stack.scalar(
+        "SELECT string_agg(a.type || '=' || a.value, ',' ORDER BY a.type) FROM behavioral_artifacts a"
+        f" JOIN events e USING (event_id) WHERE e.session_id = '{session}';"
+    )
+    ip_seen = _count(
+        "SELECT count(*) FROM observables o JOIN event_observables eo USING (observable_id)"
+        f" JOIN events e USING (event_id) WHERE e.session_id = '{session}' AND o.type = 'ip'"
+        f" AND o.normalized_value = '{stack.INJECTED_SRC_IP}';"
+    )
     print(f"session {session} : offset {before} -> {after} octets en {delay:.2f} s")
-    assert session in logs, "le pipeline n'a pas produit de payload pour la session injectée"
-    shared["session"] = session
+    print(f"  sessions : {row}")
+    print(f"  events : {types}")
+    print(f"  artefacts : {artifacts} ; liens observable IP : {ip_seen}")
+    assert row == f"{stack.INJECTED_SRC_IP}|4|true|ssh"
+    assert types == "command_input,login_failed,session_closed,session_connect"
+    assert artifacts == "command=uname -a,password_attempt=miel-it,username=root"
+    assert ip_seen == 4
+    shared["session"], shared["lines"] = session, lines
+
+
+def test_grafana_views_show_injected_session(shared):
+    session = shared.get("session")
+    assert session, "dépend de test_injected_cowrie_events_are_written_to_postgres"
+    events = stack.scalar(
+        f"SELECT count(*) FROM grafana_attack_events WHERE session_id = '{session}';",
+        user="miel_grafana",
+    )
+    print(f"vue grafana_attack_events (compte miel_grafana) : {events} ligne(s) pour {session}")
+    assert events == "4"
+
+
+def test_reinjected_events_create_no_duplicates(shared):
+    """Les mêmes lignes relues (ex. redémarrage avant sauvegarde de l'offset) : aucun doublon."""
+    session = shared.get("session")
+    assert session, "dépend de test_injected_cowrie_events_are_written_to_postgres"
+    before = stack.pipeline_offset()
+    stack.inject_cowrie_events(shared["lines"])
+    stack.wait_offset_above(before)
+    events = _session_event_count(session)
+    counted = stack.scalar(f"SELECT event_count FROM sessions WHERE session_id = '{session}';")
+    print(f"après réinjection : {events} événement(s) en base, event_count={counted}")
+    assert events == 4 and counted == "4"
 
 
 def test_invalid_line_does_not_break_pipeline():
@@ -117,10 +173,10 @@ def test_invalid_line_does_not_break_pipeline():
     since = _now()
     stack.inject_cowrie_events(["ceci n'est pas du JSON", '["pas", "un", "objet"]', *lines])
     stack.wait_offset_above(before)
-    time.sleep(1)
     logs = stack.pipeline_logs_since(since)
-    print(f"ligne invalide ignorée={'JSON invalide' in logs} ; session valide lue={session in logs}")
-    assert session in logs
+    events = _session_event_count(session)
+    print(f"ligne invalide signalée={'JSON invalide' in logs} ; session valide en base={events} événement(s)")
+    assert events == 4
     assert stack.health("pipeline") == "healthy"
 
 
@@ -136,36 +192,39 @@ def test_real_ssh_connection_is_captured_by_cowrie_and_read_by_pipeline():
     assert after > before
 
 
-@pytest.mark.xfail(reason="adaptateur PostgreSQL du pipeline pas encore implémenté "
-                          "(app/__main__.py affiche le payload sans l'écrire)", strict=False)
-def test_pipeline_writes_sessions_to_postgres(shared):
-    """Passera automatiquement quand le pipeline écrira dans la base."""
-    session = shared.get("session")
-    assert session, "dépend de test_injected_cowrie_events_are_read_by_pipeline"
-    deadline = time.monotonic() + 15
-    count = "0"
-    while time.monotonic() < deadline:
-        count = stack.scalar(f"SELECT count(*) FROM sessions WHERE session_id = '{session}';")
-        if count != "0":
-            break
-        time.sleep(1)
-    print(f"session {session} en base : {count} ligne(s)")
-    assert count != "0"
-
-
 # ------------------------------------------------------------- résilience
 
-def test_pipeline_restart_resumes_from_saved_offset(shared):
+def test_pipeline_restart_resumes_from_saved_offset():
     before = stack.pipeline_offset()
-    since = _now()
+    events_before = _count("SELECT count(*) FROM events;")
     stack.compose("restart", "pipeline", timeout=120)
     stack.wait_healthy(("pipeline",), timeout=90)
     time.sleep(3)  # au moins un tour de boucle après le redémarrage
-    logs = stack.pipeline_logs_since(since)
     after = stack.pipeline_offset()
-    print(f"offset avant={before}, après={after} ; ancienne session relue={shared['session'] in logs}")
+    events_after = _count("SELECT count(*) FROM events;")
+    print(f"offset avant={before}, après={after} ; événements en base {events_before} -> {events_after}")
     assert after == before
-    assert shared["session"] not in logs, "le pipeline a relu des événements déjà traités"
+    assert events_after == events_before
+
+
+def test_events_received_during_postgres_outage_are_not_lost():
+    """Base arrêtée : le pipeline n'avance pas l'offset, puis rattrape au retour de la base."""
+    session, lines = stack.fake_session_lines()
+    before = stack.pipeline_offset()
+    stack.compose("stop", "postgres", timeout=120)
+    try:
+        stack.inject_cowrie_events(lines)
+        time.sleep(6)  # plusieurs tours de boucle sans base
+        during = stack.pipeline_offset()
+    finally:
+        stack.compose("start", "postgres", timeout=120)
+        stack.wait_healthy(("postgres",), timeout=120)
+    _, delay = stack.wait_offset_above(before, timeout=60)
+    events = _session_event_count(session)
+    print(f"offset pendant la panne={during} (avant={before}) ; rattrapage en {delay:.1f} s ;"
+          f" {events} événement(s) en base")
+    assert during == before, "l'offset a avancé alors que la base était arrêtée"
+    assert events == 4
 
 
 @pytest.mark.parametrize("service", ["pipeline", "grafana", "cowrie"])
