@@ -1,8 +1,9 @@
 import json
 import unittest
-from datetime import datetime, timedelta
-from unittest.mock import Mock, patch
+from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock, Mock, patch
 
+import psycopg
 import pytest
 import requests
 
@@ -11,6 +12,7 @@ from app.enrichment.API.virustotal import VirusTotalClient
 from app.enrichment.enrichment import (
     EnrichmentService,
     InMemoryEnrichmentCache,
+    PostgresEnrichmentCache,
     RateLimiter,
     enrich_observable,
     enrich_records,
@@ -224,6 +226,71 @@ class EnrichmentConfigurationTests(unittest.TestCase):
             service.rate_limiter.limits["abuseipdb"],
             (1000, 24 * 60 * 60),
         )
+
+
+def test_initialize_service_uses_postgres_cache_when_connection_given():
+    conn = MagicMock()
+    with patch.dict("os.environ", {"ENRICHMENT_CACHE_TTL_SECONDS": "120"}):
+        service = initialize_service(conn)
+
+    assert isinstance(service.cache, PostgresEnrichmentCache)
+    assert service.cache.conn is conn
+    assert service.cache.ttl_seconds == 120
+
+
+def test_postgres_cache_returns_fresh_row_as_cache_hit_and_applies_ttl():
+    conn = MagicMock()
+    fetched = datetime(2026, 11, 22, 10, 0, tzinfo=UTC)
+    conn.execute.return_value.fetchone.return_value = ("enriched", {"score": 90}, fetched, fetched)
+    cache = PostgresEnrichmentCache(conn, ttl_seconds=3600)
+
+    result = cache.get(("abuseipdb", "ip", "203.0.113.10"))
+
+    assert result == {
+        "observable_id": "ip:203.0.113.10",
+        "provider": "abuseipdb",
+        "status": "enriched",
+        "requested_at": "2026-11-22T10:00:00Z",
+        "completed_at": "2026-11-22T10:00:00Z",
+        "data": {"score": 90},
+        "error": None,
+        "cache_hit": True,
+    }
+    sql, params = conn.execute.call_args.args
+    assert "fetched_at > now() - make_interval(secs => %s)" in sql
+    assert params == ("abuseipdb", "ip", "203.0.113.10", 3600)
+
+
+def test_postgres_cache_miss_returns_none():
+    conn = MagicMock()
+    conn.execute.return_value.fetchone.return_value = None
+
+    assert PostgresEnrichmentCache(conn).get(("virustotal", "url", "http://x.test/")) is None
+
+
+def test_postgres_cache_upserts_only_enriched_and_not_found():
+    conn = MagicMock()
+    cache = PostgresEnrichmentCache(conn)
+    key = ("virustotal", "sha256", "a" * 64)
+
+    cache.put(key, {"status": "error", "requested_at": "2026-11-22T10:00:00Z"})
+    cache.put(key, {"status": "quota_reached", "requested_at": "2026-11-22T10:00:00Z"})
+    conn.execute.assert_not_called()
+
+    cache.put(key, {"status": "not_found", "data": {}, "requested_at": "2026-11-22T10:00:00Z"})
+    sql, params = conn.execute.call_args.args
+    assert "ON CONFLICT (provider, type, normalized_value) DO UPDATE" in sql
+    assert params[:4] == (*key, "not_found")
+
+
+def test_postgres_cache_down_does_not_crash_pipeline():
+    conn = MagicMock()
+    conn.execute.side_effect = psycopg.OperationalError("connection lost")
+    cache = PostgresEnrichmentCache(conn)
+    key = ("virustotal", "ip", "203.0.113.10")
+
+    assert cache.get(key) is None
+    cache.put(key, {"status": "enriched", "data": {}, "requested_at": "2026-11-22T10:00:00Z"})
 
 
 def _record(ip: str) -> dict:
