@@ -41,9 +41,28 @@ def save_offset(offset: int, offset_path: Path, *, announce: bool = True) -> Non
 
 
 def read_new_events(log_path: Path, offset_path: Path) -> list[dict]:
-    """Lit les lignes complètes depuis le dernier offset sauvegardé."""
+    """Lit les lignes complètes depuis le dernier offset sauvegardé et sauvegarde le nouvel offset."""
+    events, _, _ = _read_events(log_path, offset_path, save=True)
+    return events
+
+
+def read_new_batch(
+    log_path: Path, offset_path: Path, max_lines: int | None = None
+) -> tuple[list[dict], int, int]:
+    """Comme read_new_events, mais SANS sauvegarder l'offset.
+
+    Renvoie (événements, offset de départ, nouvel offset) : l'appelant sauvegarde l'offset avec
+    save_offset() seulement une fois les événements écrits en base, pour ne rien
+    perdre si la base est indisponible. max_lines limite la taille du lot.
+    """
+    return _read_events(log_path, offset_path, save=False, max_lines=max_lines)
+
+
+def _read_events(
+    log_path: Path, offset_path: Path, *, save: bool, max_lines: int | None = None
+) -> tuple[list[dict], int, int]:
     log_path = Path(log_path)
-    offset = load_offset(offset_path)
+    offset = start_offset = load_offset(offset_path)
     events: list[dict] = []
     lines_read = 0
     invalid_lines = 0
@@ -57,7 +76,7 @@ def read_new_events(log_path: Path, offset_path: Path) -> list[dict]:
             offset = 0
 
         log_file.seek(offset)
-        while True:
+        while max_lines is None or lines_read < max_lines:
             line = log_file.readline()
             if not line.endswith(b"\n"):
                 if line:
@@ -67,7 +86,8 @@ def read_new_events(log_path: Path, offset_path: Path) -> list[dict]:
 
             offset += len(line)
             lines_read += 1
-            save_offset(offset, offset_path, announce=False)
+            if save:
+                save_offset(offset, offset_path, announce=False)
 
             text = line.decode("utf-8", errors="replace").strip()
             if not text:
@@ -91,7 +111,8 @@ def read_new_events(log_path: Path, offset_path: Path) -> list[dict]:
         invalid_lines,
         offset,
     )
-    print("offset sauvegardé dans", _display_path(offset_path), ":", offset, "octets")
+    if save:
+        print("offset sauvegardé dans", _display_path(offset_path), ":", offset, "octets")
     print(
         "Lecture terminée",
         lines_read,
@@ -102,7 +123,7 @@ def read_new_events(log_path: Path, offset_path: Path) -> list[dict]:
         "lignes invalides, offset final",
         offset,
     )
-    return events
+    return events, start_offset, offset
 
 
 _URL_PATTERN = re.compile(r"https?://[^\s\"'<>;&|)`$]+", re.IGNORECASE)

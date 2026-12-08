@@ -1,7 +1,8 @@
 """Point d'entrée du pipeline MIEL (`python -m app`).
 
-Le programme lit les nouveaux événements Cowrie, les normalise et affiche le
-payload destiné au futur adaptateur PostgreSQL.
+Le programme lit les nouveaux événements Cowrie, les normalise, les enrichit et
+les écrit dans PostgreSQL. Avec --no-db, il affiche le payload au lieu de l'écrire
+(lancement local ou démo sans base).
 """
 
 from __future__ import annotations
@@ -14,16 +15,31 @@ import time
 from pathlib import Path
 from typing import Any
 
+import psycopg
 from dotenv import load_dotenv
 
+from app.database.connection import connect, is_usable
 from app.database.database import build_database_payload
-from app.enrichment.enrichment import enrich_records, initialize_service
-from app.parsing.parsing import extract_events, read_new_events
+from app.database.writer import write_payload
+from app.enrichment.enrichment import (
+    PostgresEnrichmentCache,
+    enrich_records,
+    initialize_service,
+)
+from app.parsing.parsing import (
+    extract_events,
+    read_new_batch,
+    read_new_events,
+    save_offset,
+)
 
 # Racine du dépôt : les chemins relatifs du .env sont résolus depuis ce dossier.
 REPO_DIR = Path(__file__).resolve().parent.parent
 
 LOGGER = logging.getLogger("miel.pipeline")
+
+# Nombre maximal de lignes Cowrie traitées par lot (une transaction par lot).
+BATCH_MAX_LINES = 500
 
 
 def _display_path(path: Path) -> str:
@@ -69,8 +85,86 @@ def touch_heartbeat() -> None:
         LOGGER.warning("Heartbeat impossible à écrire (%s) : %s", heartbeat, exc)
 
 
-def process_once(log_path: Path, offset_path: Path, service: Any) -> int:
-    """Process the newly available log entries and return the record count."""
+class Database:
+    """Connexion PostgreSQL du pipeline, rouverte automatiquement après une coupure."""
+
+    def __init__(self) -> None:
+        self.conn: psycopg.Connection | None = None
+        self.service: Any = None
+        self._outage_logged = False
+
+    def ensure(self) -> psycopg.Connection | None:
+        """Renvoie une connexion utilisable, ou None si la base est injoignable."""
+        if is_usable(self.conn):
+            return self.conn
+        try:
+            self.conn = connect()
+        except psycopg.OperationalError as exc:
+            if not self._outage_logged:
+                LOGGER.error("PostgreSQL injoignable, nouvel essai à chaque tour : %s", exc)
+                self._outage_logged = True
+            return None
+        self._outage_logged = False
+        self._attach_enrichment_cache()
+        return self.conn
+
+    def _attach_enrichment_cache(self) -> None:
+        """Branche le cache CTI (table enrichments) sur la connexion courante."""
+        if self.service is None:
+            return
+        cache = self.service.cache
+        if isinstance(cache, PostgresEnrichmentCache):
+            cache.conn = self.conn
+        else:
+            self.service.cache = PostgresEnrichmentCache(self.conn, cache.ttl_seconds)
+
+
+def process_once(
+    log_path: Path, offset_path: Path, service: Any, db: Database | None = None
+) -> int:
+    """Traite les nouvelles lignes Cowrie et renvoie le nombre de records.
+
+    Avec une base (db), l'offset n'est sauvegardé qu'après l'écriture réussie :
+    si la base est indisponible, le même lot est relu au tour suivant. Les
+    contraintes UNIQUE de la base empêchent les doublons en cas de relecture.
+    Sans base (--no-db), le payload est affiché et l'offset avance à la lecture.
+    """
+    if db is None:
+        return _process_without_db(log_path, offset_path, service)
+
+    conn = db.ensure()
+    if conn is None:
+        return 0
+
+    LOGGER.debug("Lecture du journal Cowrie %s", _display_path(log_path))
+    events, start_offset, new_offset = read_new_batch(
+        log_path, offset_path, max_lines=BATCH_MAX_LINES
+    )
+    records = 0
+    if events:
+        normalized_events = extract_events(events)
+        enrich_records(normalized_events, service)
+        payload = build_database_payload(normalized_events)
+        try:
+            stats = write_payload(conn, payload)
+        except psycopg.Error as exc:
+            LOGGER.error("Écriture en base impossible, lot relu au prochain tour : %s", exc)
+            return 0
+        records = len(normalized_events)
+        LOGGER.info(
+            "%d événement(s) lu(s) ; en base : %d ajouté(s), %d déjà présent(s), %d refusé(s)",
+            len(events),
+            stats.inserted,
+            stats.duplicates,
+            stats.rejected,
+        )
+    if new_offset != start_offset:
+        save_offset(new_offset, offset_path, announce=False)
+    return records
+
+
+def _process_without_db(log_path: Path, offset_path: Path, service: Any) -> int:
+    """Mode --no-db : lit, normalise et affiche le payload sans l'écrire."""
     # Le lecteur avance l'offset uniquement sur les lignes complètes afin de
     # pouvoir reprendre proprement après un redémarrage.
     LOGGER.info("Lecture du journal Cowrie %s", _display_path(log_path))
@@ -123,6 +217,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="traite le fichier une fois puis s'arrête",
     )
+    parser.add_argument(
+        "--no-db",
+        action="store_true",
+        help="n'écrit pas dans PostgreSQL : affiche le payload (local, démo)",
+    )
     args = parser.parse_args()
 
     if args.log_path is None:
@@ -141,8 +240,14 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     _configure_logging()
-    LOGGER.info("Démarrage du pipeline")
-    service = initialize_service()
+    LOGGER.info("Démarrage du pipeline (%s)", "sans base" if args.no_db else "écriture PostgreSQL")
+    db = None if args.no_db else Database()
+    service = initialize_service(db.ensure() if db else None)
+    if db:
+        db.service = service
+        if args.once and db.conn is None:
+            LOGGER.error("PostgreSQL injoignable : utilisez --no-db pour un lancement sans base")
+            return 1
 
     poll_interval = float(os.getenv("POLL_INTERVAL_SECONDS", "2"))
     if poll_interval <= 0:
@@ -165,7 +270,7 @@ def main() -> int:
             time.sleep(poll_interval)
         while True:
             touch_heartbeat()
-            process_once(args.log_path, args.offset_path, service)
+            process_once(args.log_path, args.offset_path, service, db)
             if args.once:
                 LOGGER.info("Arrêt du pipeline après un traitement")
                 return 0
