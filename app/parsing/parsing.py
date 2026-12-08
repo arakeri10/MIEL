@@ -2,9 +2,13 @@
 
 import hashlib
 import json
+import logging
 import re
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
+
+LOGGER = logging.getLogger(__name__)
+LOGGER.addHandler(logging.NullHandler())
 
 
 def _display_path(path: Path) -> str:
@@ -16,9 +20,11 @@ def load_offset(offset_path: Path) -> int:
     """Lit l'offset, ou reprend à zéro s'il est absent ou invalide."""
     try:
         offset = int(Path(offset_path).read_text().strip())
+        LOGGER.debug("Offset chargé depuis %s : %d octets", _display_path(offset_path), offset)
         print("offset chargé depuis", _display_path(offset_path), ":", offset, "octets")
         return max(0, offset)
     except (FileNotFoundError, ValueError):
+        LOGGER.info("Aucun offset valide dans %s ; reprise à zéro", _display_path(offset_path))
         print("aucun offset valide trouvé dans", _display_path(offset_path), ", démarrage à 0")
         return 0
 
@@ -46,6 +52,7 @@ def read_new_events(log_path: Path, offset_path: Path) -> list[dict]:
 
     with log_path.open("rb") as log_file:
         if offset > log_path.stat().st_size:
+            LOGGER.warning("Journal Cowrie tronqué ou renouvelé ; offset remis à zéro")
             print("fichier tronqué ou renouvelé, offset remis à 0")
             offset = 0
 
@@ -54,6 +61,7 @@ def read_new_events(log_path: Path, offset_path: Path) -> list[dict]:
             line = log_file.readline()
             if not line.endswith(b"\n"):
                 if line:
+                    LOGGER.info("Ligne JSONL incomplète ; elle sera relue au prochain passage")
                     print("ligne incomplète ignorée (sera relue plus tard) :", line)
                 break
 
@@ -68,11 +76,21 @@ def read_new_events(log_path: Path, offset_path: Path) -> list[dict]:
                 event = json.loads(text)
             except json.JSONDecodeError:
                 invalid_lines += 1
+                LOGGER.warning("Ligne JSON invalide ignorée à l'offset %d octets", offset)
                 print("Ligne JSON invalide ignorée (fin à l'offset", offset, "octets) :", text)
                 continue
             if isinstance(event, dict):
                 events.append(event)
+            else:
+                LOGGER.warning("Valeur JSON non objet ignorée à l'offset %d octets", offset)
 
+    LOGGER.info(
+        "Lecture Cowrie terminée : lignes=%d événements=%d JSON_invalides=%d offset=%d",
+        lines_read,
+        len(events),
+        invalid_lines,
+        offset,
+    )
     print("offset sauvegardé dans", _display_path(offset_path), ":", offset, "octets")
     print(
         "Lecture terminée",
