@@ -7,11 +7,26 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+# ENF-03 : durcissement commun aux 4 conteneurs (CdC §4/§8). Les volumes restent
+# inscriptibles ; read_only ne vise que le système de fichiers de l'image. Aucune
+# capability n'est rendue : tous les services écoutent sur des ports > 1024 dans
+# leur conteneur et démarrent directement sous un uid non-root (pas de gosu/chown).
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  read_only: true
+
 services:
   cowrie:
     # Multi-arch index digest (amd64 + arm64) resolved from cowrie/cowrie:latest
     image: cowrie/cowrie:latest@sha256:710f1e4601a663ac8591f58a42b44e4cd3b7ea170c7e6cdb9e54c430a30cd459
     restart: unless-stopped
+    <<: *hardening
+    # uid/gid de l'image (cowrie). Clés SSH et tty : volumes anonymes de l'image
+    # (/cowrie/cowrie-git/etc et /var), donc inscriptibles malgré read_only.
+    user: "999:999"
     environment:
       COWRIE_TELNET_ENABLED: "yes"
       COWRIE_HONEYPOT_AUTHENTICATION_TIMEOUT: 300
@@ -48,6 +63,10 @@ services:
       dockerfile: Dockerfile
 
     restart: unless-stopped
+    <<: *hardening
+    # Utilisateur « miel » créé par le Dockerfile (uid 10001, groupe miel = 999).
+    # N'écrit que dans /app/state (volume) : pas de tmpfs nécessaire.
+    user: "10001:999"
 
     environment:
       COWRIE_LOG_PATH: /data/cowrie/cowrie.json
@@ -68,6 +87,17 @@ services:
       ENRICHMENT_RETRIES: ${ENRICHMENT_RETRIES:-1}
       VIRUSTOTAL_REQUESTS_PER_MINUTE: ${VIRUSTOTAL_REQUESTS_PER_MINUTE:-4}
       ABUSEIPDB_REQUESTS_PER_DAY: ${ABUSEIPDB_REQUESTS_PER_DAY:-1000}
+      # ENF-19 : seuils de qualification chargeables sans modification du code.
+      QUALIFICATION_MALICIOUS_ABUSE_SCORE: ${QUALIFICATION_MALICIOUS_ABUSE_SCORE:-75}
+      QUALIFICATION_SUSPICIOUS_ABUSE_SCORE: ${QUALIFICATION_SUSPICIOUS_ABUSE_SCORE:-25}
+      QUALIFICATION_MALICIOUS_VT_DETECTIONS: ${QUALIFICATION_MALICIOUS_VT_DETECTIONS:-3}
+      QUALIFICATION_SUSPICIOUS_VT_DETECTIONS: ${QUALIFICATION_SUSPICIOUS_VT_DETECTIONS:-1}
+      QUALIFICATION_RULE_ID: ${QUALIFICATION_RULE_ID:-R-IOC-01}
+      QUALIFICATION_RULE_VERSION: ${QUALIFICATION_RULE_VERSION:-1.0}
+      # Intervalle (secondes) du rejeu de la file d'attente CTI (doit être > 0).
+      ENRICHMENT_QUEUE_INTERVAL_SECONDS: ${ENRICHMENT_QUEUE_INTERVAL_SECONDS:-300}
+      # EF-20 : fournisseurs CTI additionnels (ex. "demo") — vide par défaut.
+      ENRICHMENT_EXTRA_PROVIDERS: ${ENRICHMENT_EXTRA_PROVIDERS:-}
 
       POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-2}
       # Intervalle (secondes) du récapitulatif « pipeline actif » dans les logs
@@ -102,6 +132,13 @@ services:
   postgres:
     image: postgres:17
     restart: unless-stopped
+    <<: *hardening
+    # uid/gid « postgres » de l'image : l'entrypoint saute l'étape root (chown + gosu),
+    # le volume de données appartient déjà à 999:999.
+    user: "999:999"
+    # Socket et verrou du serveur (seule écriture hors volume ; /dev/shm reste fourni par Docker).
+    tmpfs:
+      - /run/postgresql
 
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?required}
@@ -133,6 +170,13 @@ services:
     # Version figée : celle sur laquelle le dashboard a été testé.
     image: grafana/grafana:13.3.0
     restart: unless-stopped
+    <<: *hardening
+    # uid de l'image (grafana, groupe 0).
+    user: "472:0"
+    # Sockets des plugins backend (/tmp) et grafana.log : seules écritures hors volume.
+    tmpfs:
+      - /tmp
+      - /var/log/grafana
 
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
