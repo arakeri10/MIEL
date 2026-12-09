@@ -85,6 +85,8 @@ cmd_backup() {
     [[ "$(dc ps --status running -q postgres)" ]] || fail "postgres n'est pas démarré (deploy/miel.sh up)."
 
     log "sauvegarde de la base -> $db_file"
+    # $POSTGRES_* est développé dans le conteneur, pas sur l'hôte (apostrophes voulues).
+    # shellcheck disable=SC2016
     dc exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' > "$db_file.part"
     mv "$db_file.part" "$db_file"
 
@@ -110,6 +112,7 @@ cmd_restore() {
 
     log "arrêt du pipeline pendant la restauration..."
     dc stop pipeline
+    # shellcheck disable=SC2016
     dc exec -T postgres sh -c \
         'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --single-transaction --exit-on-error' < "$file"
     dc start pipeline

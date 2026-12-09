@@ -1,9 +1,14 @@
 """Enrichissement des observables via AbuseIPDB et VirusTotal (cache, quotas, retries)."""
 
+import logging
 import os
 from collections import defaultdict, deque
 from copy import deepcopy
+from datetime import UTC, datetime
 from time import monotonic
+
+import psycopg
+from psycopg.types.json import Jsonb
 
 try:
     from dotenv import load_dotenv
@@ -14,6 +19,8 @@ except ImportError:
 from app.enrichment.API.abuseipdb import AbuseIPDBClient
 from app.enrichment.API.virustotal import VirusTotalClient
 from app.qualification.qualification import qualify_observable
+
+LOGGER = logging.getLogger(__name__)
 
 
 class InMemoryEnrichmentCache:
@@ -37,6 +44,66 @@ class InMemoryEnrichmentCache:
 
     def put(self, key: tuple[str, str, str], result: dict) -> None:
         self._entries[key] = (monotonic(), deepcopy(result))
+
+
+class PostgresEnrichmentCache:
+    """Cache dans la table enrichments (postgres/migrations/002) : survit aux redémarrages."""
+
+    def __init__(self, conn: psycopg.Connection, ttl_seconds: float = 24 * 60 * 60):
+        if ttl_seconds <= 0:
+            raise ValueError("ttl_seconds must be greater than zero")
+        self.conn = conn
+        self.ttl_seconds = ttl_seconds
+
+    def get(self, key: tuple[str, str, str]) -> dict | None:
+        try:
+            with self.conn.transaction():
+                row = self.conn.execute(
+                    "SELECT status, data, requested_at, fetched_at FROM enrichments"
+                    " WHERE provider = %s AND type = %s AND normalized_value = %s"
+                    " AND fetched_at > now() - make_interval(secs => %s)",
+                    (*key, self.ttl_seconds),
+                ).fetchone()
+        except psycopg.Error as exc:
+            # Base indisponible : on interroge l'API au lieu de bloquer le pipeline.
+            LOGGER.warning("Cache CTI illisible (%s), appel API direct", exc)
+            return None
+        if row is None:
+            return None
+        provider, observable_type, value = key
+        status, data, requested_at, fetched_at = row
+        return {
+            # Même identifiant stable que enrich_records().
+            "observable_id": f"{observable_type}:{value}",
+            "provider": provider,
+            "status": status,
+            "requested_at": _iso_utc(requested_at),
+            "completed_at": _iso_utc(fetched_at),
+            "data": data,
+            "error": None,
+            "cache_hit": True,
+        }
+
+    def put(self, key: tuple[str, str, str], result: dict) -> None:
+        if result.get("status") not in {"enriched", "not_found"}:
+            return
+        try:
+            with self.conn.transaction():
+                self.conn.execute(
+                    "INSERT INTO enrichments"
+                    " (provider, type, normalized_value, status, data, requested_at, fetched_at)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, now())"
+                    " ON CONFLICT (provider, type, normalized_value) DO UPDATE SET"
+                    " status = EXCLUDED.status, data = EXCLUDED.data,"
+                    " requested_at = EXCLUDED.requested_at, fetched_at = now()",
+                    (*key, result["status"], Jsonb(result.get("data") or {}), result["requested_at"]),
+                )
+        except psycopg.Error as exc:
+            LOGGER.warning("Cache CTI non enregistré (%s)", exc)
+
+
+def _iso_utc(moment: datetime) -> str:
+    return moment.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 class RateLimiter:
@@ -64,7 +131,7 @@ class EnrichmentService:
         self,
         abuseipdb,
         virustotal,
-        cache: InMemoryEnrichmentCache | None = None,
+        cache: InMemoryEnrichmentCache | PostgresEnrichmentCache | None = None,
         rate_limiter: RateLimiter | None = None,
         retries: int = 0,
     ):
@@ -152,8 +219,12 @@ def initialize_clients():
     return abuseipdb, virustotal
 
 
-def initialize_service() -> EnrichmentService:
-    """Create the configured orchestration service from environment variables."""
+def initialize_service(conn: psycopg.Connection | None = None) -> EnrichmentService:
+    """Create the configured orchestration service from environment variables.
+
+    Avec une connexion PostgreSQL (app/database/connection.py), le cache est stocké
+    dans la table enrichments ; sans connexion (tests, local), il reste en mémoire.
+    """
     abuseipdb, virustotal = initialize_clients()
     cache_ttl = float(os.getenv("ENRICHMENT_CACHE_TTL_SECONDS", "86400"))
     retries = int(os.getenv("ENRICHMENT_RETRIES", "1"))
@@ -162,7 +233,10 @@ def initialize_service() -> EnrichmentService:
     return EnrichmentService(
         abuseipdb=abuseipdb,
         virustotal=virustotal,
-        cache=InMemoryEnrichmentCache(cache_ttl),
+        cache=(
+            PostgresEnrichmentCache(conn, cache_ttl) if conn is not None
+            else InMemoryEnrichmentCache(cache_ttl)
+        ),
         rate_limiter=RateLimiter({
             "virustotal": (vt_per_minute, 60),
             "abuseipdb": (abuse_per_day, 24 * 60 * 60),

@@ -7,6 +7,7 @@ _terminal_reporter = None
 _completed_tests = []
 
 MODULE_TITLES = {
+    "test_database_writer.py": "Adaptateur PostgreSQL (tables, doublons, erreurs, offset)",
     "test_enrichment.py": "Enrichissement (service, orchestration, configuration, API)",
     "test_parsing.py": "Lecture incrementale, offset et extraction",
     "test_qualification.py": "Qualification des observables",

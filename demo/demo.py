@@ -209,6 +209,7 @@ if __name__ == "__main__":
                     "-m",
                     "app",
                     "--once",
+                    "--no-db",
                     "--log-path",
                     str(LOG_PATH),
                     "--offset-path",
