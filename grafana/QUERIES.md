@@ -8,7 +8,9 @@ Macros Grafana utilisées :
 - `$__timeFilter(col)` : remplacée par `col BETWEEN <début> AND <fin>` de la plage de temps choisie en haut à droite.
 - `$__timeGroupAlias(col, $__interval)` : découpe le temps en tranches adaptées au zoom et nomme la colonne `time`.
 
-Coûts : les mesures faites sur le schéma factice du labo (≈ 15-20 ms pour 100 000 événements) ne valent plus pour le vrai schéma. **À remesurer** avec `EXPLAIN ANALYZE` sur le Raspberry Pi 5 avec les vraies données (test « volumétrie » du plan).
+Rafraîchissement : le dashboard a `"refresh": "10s"` (EF-25 : affichage ≤ 30 s, refresh ≤ 10 s). Le provisioning relit le fichier toutes les 10 s (`updateIntervalSeconds`) : une modification du JSON est prise en compte sans redémarrer Grafana.
+
+Coûts mesurés le 09/12/2026 sur le Raspberry Pi (876 événements, 166 sessions, 302 artefacts) : chaque requête de panel s'exécute en < 1,5 ms côté PostgreSQL (`EXPLAIN ANALYZE`, rôle `miel_grafana`) et en 11-15 ms de bout en bout via l'API Grafana (`/api/ds/query`, médiane sur 10 appels). Les anciennes mesures du labo (≈ 15-20 ms pour 100 000 événements, schéma factice) restent l'ordre de grandeur attendu en volumétrie.
 
 ---
 
@@ -99,13 +101,101 @@ Notes : une ligne de la vue = une tentative (`login_failed` ou `login_success`).
 
 ---
 
+## 4. Dernières commandes tapées
+
+| | |
+|---|---|
+| Exigence | EF-24 (commandes), EF-25 (voir un événement arriver en direct) |
+| But | Les 20 dernières commandes saisies dans le faux shell, avec l'IP source |
+| Vue | `grafana_commands` |
+| Visualisation | Table |
+
+```sql
+SELECT
+  time AS "heure",
+  src_ip AS "IP source",
+  command AS "commande"
+FROM grafana_commands
+WHERE $__timeFilter(time)
+ORDER BY time DESC
+LIMIT 20
+```
+
+Notes : `command` est déjà tronquée pour l'affichage par la vue (`truncate_for_display`). C'est ce panel qui sert au chrono de démo (une commande tapée dans Cowrie doit apparaître ici en ≤ 30 s).
+
+---
+
+## 5. Pays d'origine des attaques (carte)
+
+| | |
+|---|---|
+| Exigence | EF-24 (carte), EF-19 (géolocalisation affichée) |
+| But | Nombre de sessions et d'IP par pays sur la période |
+| Vues | `grafana_attack_events`, `grafana_source_ips` (`country_code`, ISO 3166-1 alpha-2, issu d'AbuseIPDB) |
+| Visualisation | Geomap, couche *Markers*, emplacement *Coords* (`lat`, `lon`), taille et couleur = `sessions` |
+
+```sql
+WITH s AS (
+  SELECT src_ip, count(*) AS sessions
+  FROM grafana_attack_events
+  WHERE $__timeFilter(time)
+    AND event_type = 'session_connect'
+  GROUP BY src_ip
+),
+c AS (
+  SELECT r.country_code, count(*) AS ips, sum(s.sessions) AS sessions
+  FROM s JOIN grafana_source_ips r ON r.src_ip = s.src_ip
+  WHERE r.country_code IS NOT NULL
+  GROUP BY r.country_code
+)
+SELECT c.country_code AS "pays", g.lat, g.lon, c.ips AS "IP", c.sessions AS "sessions"
+FROM c
+JOIN (VALUES ('AD',42.55,1.6), /* … 251 pays … */ ('ZW',-19.02,29.15)) AS g(cc, lat, lon)
+  ON g.cc = c.country_code
+ORDER BY c.sessions DESC
+```
+
+Notes :
+- La table de correspondance ISO2 → lat/lon est **statique, dans le JSON du dashboard** (clause `VALUES`, 251 pays). Elle est générée à partir des centroïdes du gazetteer livré avec Grafana 13.3.0 (`public/gazetteer/countries.json`), arrondis à 0,01°. Aucune table ni vue supplémentaire en base.
+- Les IP pas encore enrichies (`country_code` NULL) n'apparaissent pas sur la carte ; elles restent comptées dans les panels 1 et 2.
+- Le fond de carte (tuiles CARTO) est chargé par le navigateur : il faut un accès Internet côté poste de démo. Sans Internet, les points s'affichent quand même, mais sans fond.
+
+---
+
+## 6. IoC qualifiés
+
+| | |
+|---|---|
+| Exigence | EF-24 (IoCs) |
+| But | Les 50 derniers observables qualifiés `malicious` ou `suspicious`, avec la règle appliquée |
+| Vue | `grafana_iocs` (une ligne par observable : la qualification la plus récente + `occurrences`, migration 005) |
+| Visualisation | Table, colonne `classification` colorée (malicious = rouge, suspicious = orange) |
+
+```sql
+SELECT
+  qualified_at AS "qualifié le",
+  observable_type AS "type",
+  observable_value AS "valeur",
+  classification,
+  rule_id AS "règle",
+  occurrences AS "observations",
+  last_seen AS "dernière observation"
+FROM grafana_iocs
+WHERE $__timeFilter(last_seen)
+ORDER BY qualified_at DESC
+LIMIT 50
+```
+
+Note : la vue n'expose pas la colonne `reason` de `qualifications` ; il faudrait l'ajouter à `grafana_iocs` dans une migration si on veut l'afficher.
+
 ## Vues et droits requis
 
 | Vue | Utilisée par |
 |---|---|
-| `grafana_attack_events` | panels 1, 2 |
-| `grafana_source_ips` | panel 2 |
+| `grafana_attack_events` | panels 1, 2, 5 |
+| `grafana_source_ips` | panels 2, 5 |
 | `grafana_login_attempts` | panel 3 |
-| `grafana_iocs` | (derniers IoCs malicious/suspicious, migration 003) |
+| `grafana_commands` | panel 4 |
+| `grafana_iocs` | panel 6 |
 
 `miel_grafana` : `SELECT` sur les vues `grafana_*` uniquement (accordé par la migration 001).
