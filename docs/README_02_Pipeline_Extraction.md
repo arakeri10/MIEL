@@ -82,7 +82,8 @@ En Docker, il est conservé dans le volume `pipeline-state`.
 
 La BDD doit utiliser `event.event_uid` comme clé stable et unique pour
 l'idempotence. Les providers CTI sont conservés dans le dépôt, mais leur
-orchestration et la qualification seront branchées ultérieurement.
+orchestration et la qualification sont branchées : les enrichissements alimentent le cache
+(table `enrichments`) et les qualifications sont écrites dans la table `qualifications`.
 
 ## Tests
 

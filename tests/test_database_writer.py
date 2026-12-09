@@ -108,6 +108,35 @@ class WritePayloadTests(unittest.TestCase):
         self.assertEqual(conn.count("INSERT INTO behavioral_artifacts"), 2)
         self.assertEqual(conn.transactions, 2)  # lot + savepoint du record
 
+    def test_qualifications_are_written_with_their_rule_and_evidence(self):
+        record = make_record()
+        record["qualifications"] = [{
+            "observable": "198.51.100.7", "observable_type": "ip",
+            "classification": "malicious", "rule_id": "R-IOC-01", "rule_version": "1.0",
+            "reason": "malicious threshold reached",
+            "evidence": {"abuseipdb_score": 90, "virustotal_malicious": 0, "sources": ["abuseipdb"]},
+            "qualified_at": "2026-12-09T10:00:00Z",
+        }]
+        conn = FakeConn()
+        write_payload(conn, {"records": [record]})
+        sql, params = next(q for q in conn.queries if "INSERT INTO qualifications" in q[0])
+        self.assertEqual(params[:6], ("ip", "198.51.100.7", "R-IOC-01", "1.0", "malicious",
+                                      "malicious threshold reached"))
+        self.assertEqual(params[6].obj["abuseipdb_score"], 90)
+        # un 'unknown' ne doit pas écraser un malicious/suspicious déjà enregistré
+        self.assertIn("EXCLUDED.classification <> 'unknown'", sql)
+
+    def test_already_stored_event_does_not_rewrite_qualifications(self):
+        record = make_record()
+        record["qualifications"] = [{
+            "observable": "198.51.100.7", "observable_type": "ip", "classification": "unknown",
+            "rule_id": "R-IOC-01", "rule_version": "1.0", "reason": "r", "evidence": {},
+            "qualified_at": "2026-12-09T10:00:00Z",
+        }]
+        conn = FakeConn(event_rows=[None])
+        write_payload(conn, {"records": [record]})
+        self.assertEqual(conn.count("INSERT INTO qualifications"), 0)
+
     def test_event_type_is_mapped_and_raw_event_kept(self):
         conn = FakeConn()
         write_payload(conn, {"records": [make_record()]})
