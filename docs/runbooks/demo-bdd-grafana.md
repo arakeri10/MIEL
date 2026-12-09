@@ -79,7 +79,7 @@ Recharger le dashboard (plage « Last 6 hours » ou plus) :
 | Top 10 IP attaquantes | `203.0.113.10 (?)` → 2, `198.51.100.200 (?)` → 1 |
 | Identifiants les plus tentés | `root` → 3, `admin` → 1, `ubuntu` → 1 |
 
-Le `?` est normal : pas encore de score AbuseIPDB (prévu dans la migration 002 de la BDD).
+Le `?` est normal : ces IP de démo n'ont pas d'enrichissement AbuseIPDB dans la table `enrichments` (le pipeline les remplit, migrations 002 et 003).
 
 > Ces données passent par les mêmes fonctions que celles que le pipeline utilisera. Quand il sera branché, le dashboard n'aura pas à changer.
 

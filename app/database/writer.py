@@ -6,7 +6,7 @@ Correspondance payload -> tables :
     observables  -> observables + event_observables, via la fonction SQL link_observable()
     artifacts    -> behavioral_artifacts
     enrichments  -> table enrichments, écrite par le cache CTI (app/enrichment), pas ici
-    qualifications -> pas encore de table (migration 003 à venir) : ignorées
+    qualifications -> table qualifications (migration 003), une ligne par observable et version de règle
 
 Un lot = une transaction. Chaque record a son propre SAVEPOINT : un record refusé
 par une contrainte de la base est journalisé et sauté, le reste du lot est écrit.
@@ -179,5 +179,23 @@ def _write_record(conn: psycopg.Connection, record: dict[str, Any]) -> bool:
             "INSERT INTO behavioral_artifacts (event_id, type, value) VALUES (%s, %s, %s)"
             " ON CONFLICT DO NOTHING",
             (event_id, artifact["type"], artifact["value"]),
+        )
+
+    for qualification in record.get("qualifications", []):
+        # Un 'unknown' (API en panne ou quota atteint) n'écrase jamais un malicious/suspicious.
+        conn.execute(
+            "INSERT INTO qualifications (observable_type, normalized_value, rule_id,"
+            " rule_version, classification, reason, evidence, qualified_at)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s::timestamptz)"
+            " ON CONFLICT (observable_type, normalized_value, rule_id, rule_version) DO UPDATE SET"
+            " classification = EXCLUDED.classification, reason = EXCLUDED.reason,"
+            " evidence = EXCLUDED.evidence, qualified_at = EXCLUDED.qualified_at"
+            " WHERE EXCLUDED.classification <> 'unknown' OR qualifications.classification = 'unknown'",
+            (
+                qualification["observable_type"], qualification["observable"],
+                qualification["rule_id"], qualification["rule_version"],
+                qualification["classification"], qualification["reason"],
+                Jsonb(qualification["evidence"]), qualification["qualified_at"],
+            ),
         )
     return True

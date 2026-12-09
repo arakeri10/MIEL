@@ -25,8 +25,8 @@ events
 observables
 behavioral_artifacts
 enrichments
-iocs
-qualification_rules / qualification_history
+qualifications       (migration 003 : classification par observable et version de règle)
+iocs                 (vue grafana_iocs : qualifications malicious/suspicious)
 ```
 
 ## Exemple de relations

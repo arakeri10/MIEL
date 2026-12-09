@@ -68,7 +68,7 @@ ORDER BY t.sessions DESC
 Notes :
 - On calcule d'abord le top 10 sur la période, puis on va chercher le score de ces 10 IP seulement.
 - `LEFT JOIN` pour garder les IP sans enrichissement (un `JOIN` simple les ferait disparaître du top).
-- `abuseipdb_score` vaut `NULL` (affiché `?`) tant que la migration 002 (enrichissements) n'est pas en place. La requête n'aura pas à changer.
+- `abuseipdb_score` vaut `NULL` (affiché `?`) tant que l'IP n'est pas enrichie (table `enrichments`, migrations 002 et 003). La requête n'a pas eu à changer.
 - Dans les vues, `src_ip` est déjà du texte (`host(...)`), pas besoin de conversion.
 
 ---
@@ -106,6 +106,6 @@ Notes : une ligne de la vue = une tentative (`login_failed` ou `login_success`).
 | `grafana_attack_events` | panels 1, 2 |
 | `grafana_source_ips` | panel 2 |
 | `grafana_login_attempts` | panel 3 |
-| `grafana_iocs` | (à venir : derniers IoCs, vide jusqu'à la migration 002) |
+| `grafana_iocs` | (derniers IoCs malicious/suspicious, migration 003) |
 
 `miel_grafana` : `SELECT` sur les vues `grafana_*` uniquement (accordé par la migration 001).
