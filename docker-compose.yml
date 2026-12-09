@@ -14,6 +14,8 @@ services:
     restart: unless-stopped
     environment:
       COWRIE_TELNET_ENABLED: "yes"
+      COWRIE_HONEYPOT_AUTHENTICATION_TIMEOUT: 300
+      COWRIE_HONEYPOT_INTERACTIVE_TIMEOUT: 900
     # Par défaut, Cowrie n'écoute que sur la machine locale (poste de dev).
     # Sur le Raspberry Pi, et seulement là : COWRIE_BIND_ADDR=0.0.0.0 et
     # COWRIE_SSH_PORT=22 / COWRIE_TELNET_PORT=23 dans le .env (voir .env.example).
