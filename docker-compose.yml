@@ -70,6 +70,9 @@ services:
       ABUSEIPDB_REQUESTS_PER_DAY: ${ABUSEIPDB_REQUESTS_PER_DAY:-1000}
 
       POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-2}
+      # Intervalle (secondes) du récapitulatif « pipeline actif » dans les logs
+      # (0 ou non défini = 600 s). Les nouvelles captures, elles, sont loguées aussitôt.
+      SUMMARY_INTERVAL_SECONDS: ${SUMMARY_INTERVAL_SECONDS:-600}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
 
     volumes:

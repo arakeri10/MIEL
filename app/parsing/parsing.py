@@ -21,7 +21,6 @@ def load_offset(offset_path: Path) -> int:
     try:
         offset = int(Path(offset_path).read_text().strip())
         LOGGER.debug("Offset chargé depuis %s : %d octets", _display_path(offset_path), offset)
-        print("offset chargé depuis", _display_path(offset_path), ":", offset, "octets")
         return max(0, offset)
     except (FileNotFoundError, ValueError):
         LOGGER.info("Aucun offset valide dans %s ; reprise à zéro", _display_path(offset_path))
@@ -67,8 +66,6 @@ def _read_events(
     lines_read = 0
     invalid_lines = 0
 
-    print("Fichier :", _display_path(log_path), "- offset :", offset, "octets")
-
     with log_path.open("rb") as log_file:
         if offset > log_path.stat().st_size:
             LOGGER.warning("Journal Cowrie tronqué ou renouvelé ; offset remis à zéro")
@@ -104,25 +101,21 @@ def _read_events(
             else:
                 LOGGER.warning("Valeur JSON non objet ignorée à l'offset %d octets", offset)
 
-    LOGGER.info(
-        "Lecture Cowrie terminée : lignes=%d événements=%d JSON_invalides=%d offset=%d",
-        lines_read,
-        len(events),
-        invalid_lines,
-        offset,
-    )
+    # Journalisé uniquement s'il y a du nouveau (ou des lignes invalides) : un tour de
+    # boucle à vide reste silencieux. Le récapitulatif périodique est assuré par la
+    # boucle principale (SUMMARY_INTERVAL_SECONDS dans app/__main__.py).
+    if lines_read or invalid_lines:
+        LOGGER.info(
+            "Lecture Cowrie terminée : lignes=%d événements=%d JSON_invalides=%d offset=%d",
+            lines_read,
+            len(events),
+            invalid_lines,
+            offset,
+        )
+    else:
+        LOGGER.debug("Lecture Cowrie terminée : aucune nouvelle ligne (offset=%d)", offset)
     if save:
-        print("offset sauvegardé dans", _display_path(offset_path), ":", offset, "octets")
-    print(
-        "Lecture terminée",
-        lines_read,
-        "lignes,",
-        len(events),
-        "événements,",
-        invalid_lines,
-        "lignes invalides, offset final",
-        offset,
-    )
+        LOGGER.debug("Offset sauvegardé dans %s : %d octets", _display_path(offset_path), offset)
     return events, start_offset, offset
 
 

@@ -254,6 +254,11 @@ def main() -> int:
         LOGGER.error("POLL_INTERVAL_SECONDS doit être supérieur à zéro")
         return 2
 
+    summary_interval = float(os.getenv("SUMMARY_INTERVAL_SECONDS", "600"))
+    if summary_interval <= 0:
+        LOGGER.error("SUMMARY_INTERVAL_SECONDS doit être supérieur à zéro")
+        return 2
+
     if not args.log_path.exists():
         if args.once:
             LOGGER.error("Fichier Cowrie introuvable : %s", _display_path(args.log_path))
@@ -264,16 +269,30 @@ def main() -> int:
             _display_path(args.log_path),
         )
 
+    total_records = 0
+    last_capture = None
     try:
         while not args.once and not args.log_path.exists():
             touch_heartbeat()
             time.sleep(poll_interval)
+        last_summary = time.monotonic()
         while True:
             touch_heartbeat()
-            process_once(args.log_path, args.offset_path, service, db)
+            records = process_once(args.log_path, args.offset_path, service, db)
+            if records:
+                total_records += records
+                last_capture = time.strftime("%H:%M:%S")
             if args.once:
                 LOGGER.info("Arrêt du pipeline après un traitement")
                 return 0
+            if time.monotonic() - last_summary >= summary_interval:
+                LOGGER.info(
+                    "Récap pipeline : actif, %d enregistrement(s) traité(s) depuis le "
+                    "démarrage, dernière capture : %s",
+                    total_records,
+                    last_capture or "aucune pour l'instant",
+                )
+                last_summary = time.monotonic()
             time.sleep(poll_interval)
     except KeyboardInterrupt:
         LOGGER.info("Arrêt du pipeline.")
