@@ -195,6 +195,26 @@ def _process_without_db(log_path: Path, offset_path: Path, service: Any) -> int:
     return len(normalized_events)
 
 
+def process_queue_tick(service: Any) -> None:
+    """Rejoue la file d'attente CTI (ENF-11) : enrichissements quota/erreur en attente.
+
+    Une file en base ne bloque jamais le pipeline : une erreur PostgreSQL est
+    journalisée et le tour suivant relance le rejeu.
+    """
+    try:
+        stats = service.process_queue()
+    except psycopg.Error as exc:
+        LOGGER.error("File d'attente CTI illisible, nouvel essai au prochain tour : %s", exc)
+        return
+    if stats["processed"]:
+        LOGGER.info(
+            "File d'attente CTI : %d enrichissement(s) relancé(s), %d abouti(s), %d en attente",
+            stats["processed"],
+            stats["succeeded"],
+            stats["pending"],
+        )
+
+
 def parse_args() -> argparse.Namespace:
     """Construit les options CLI configurées depuis le fichier .env."""
     load_dotenv(REPO_DIR / ".env")
@@ -259,6 +279,11 @@ def main() -> int:
         LOGGER.error("SUMMARY_INTERVAL_SECONDS doit être supérieur à zéro")
         return 2
 
+    queue_interval = float(os.getenv("ENRICHMENT_QUEUE_INTERVAL_SECONDS", "300"))
+    if queue_interval <= 0:
+        LOGGER.error("ENRICHMENT_QUEUE_INTERVAL_SECONDS doit être supérieur à zéro")
+        return 2
+
     if not args.log_path.exists():
         if args.once:
             LOGGER.error("Fichier Cowrie introuvable : %s", _display_path(args.log_path))
@@ -276,6 +301,7 @@ def main() -> int:
             touch_heartbeat()
             time.sleep(poll_interval)
         last_summary = time.monotonic()
+        last_queue = time.monotonic()
         while True:
             touch_heartbeat()
             records = process_once(args.log_path, args.offset_path, service, db)
@@ -293,6 +319,10 @@ def main() -> int:
                     last_capture or "aucune pour l'instant",
                 )
                 last_summary = time.monotonic()
+            if db and time.monotonic() - last_queue >= queue_interval:
+                if db.ensure() is not None:
+                    process_queue_tick(service)
+                last_queue = time.monotonic()
             time.sleep(poll_interval)
     except KeyboardInterrupt:
         LOGGER.info("Arrêt du pipeline.")

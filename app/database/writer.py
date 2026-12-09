@@ -103,6 +103,31 @@ def strip_nul(value: Any) -> Any:
     return value
 
 
+def upsert_qualification(conn: psycopg.Connection, qualification: dict[str, Any]) -> None:
+    """Insère ou met à jour une qualification (table qualifications, migration 003).
+
+    Un 'unknown' (API en panne ou quota atteint) n'écrase jamais un
+    malicious/suspicious déjà enregistré. Appelée à l'écriture des lots et par
+    le rejeu de la file d'attente (app/enrichment/enrichment.py).
+    """
+    conn.execute(
+        "INSERT INTO qualifications (observable_type, normalized_value, rule_id,"
+        " rule_version, classification, reason, evidence, qualified_at)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s::timestamptz)"
+        " ON CONFLICT (observable_type, normalized_value, rule_id, rule_version)"
+        " DO UPDATE SET"
+        " classification = EXCLUDED.classification, reason = EXCLUDED.reason,"
+        " evidence = EXCLUDED.evidence, qualified_at = EXCLUDED.qualified_at"
+        " WHERE EXCLUDED.classification <> 'unknown' OR qualifications.classification = 'unknown'",
+        (
+            qualification["observable_type"], qualification["observable"],
+            qualification["rule_id"], qualification["rule_version"],
+            qualification["classification"], qualification["reason"],
+            Jsonb(qualification["evidence"]), qualification["qualified_at"],
+        ),
+    )
+
+
 def _write_record(conn: psycopg.Connection, record: dict[str, Any]) -> bool:
     """Écrit un record ; renvoie False si l'événement était déjà en base."""
     record = strip_nul(record)
@@ -182,20 +207,5 @@ def _write_record(conn: psycopg.Connection, record: dict[str, Any]) -> bool:
         )
 
     for qualification in record.get("qualifications", []):
-        # Un 'unknown' (API en panne ou quota atteint) n'écrase jamais un malicious/suspicious.
-        conn.execute(
-            "INSERT INTO qualifications (observable_type, normalized_value, rule_id,"
-            " rule_version, classification, reason, evidence, qualified_at)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s::timestamptz)"
-            " ON CONFLICT (observable_type, normalized_value, rule_id, rule_version) DO UPDATE SET"
-            " classification = EXCLUDED.classification, reason = EXCLUDED.reason,"
-            " evidence = EXCLUDED.evidence, qualified_at = EXCLUDED.qualified_at"
-            " WHERE EXCLUDED.classification <> 'unknown' OR qualifications.classification = 'unknown'",
-            (
-                qualification["observable_type"], qualification["observable"],
-                qualification["rule_id"], qualification["rule_version"],
-                qualification["classification"], qualification["reason"],
-                Jsonb(qualification["evidence"]), qualification["qualified_at"],
-            ),
-        )
+        upsert_qualification(conn, qualification)
     return True

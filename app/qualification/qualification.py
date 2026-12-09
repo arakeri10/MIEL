@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -10,6 +11,30 @@ class QualificationConfig:
     suspicious_vt_detections: int = 1
     rule_id: str = "R-IOC-01"
     rule_version: str = "1.0"
+
+
+def qualification_config_from_env() -> QualificationConfig:
+    """Construit la configuration de qualification depuis l'environnement (.env).
+
+    ENF-19 : seuils chargeables sans modification du code ; les valeurs par
+    défaut sont celles de la règle historique R-IOC-01.
+    """
+    return QualificationConfig(
+        malicious_abuse_score=int(
+            os.getenv("QUALIFICATION_MALICIOUS_ABUSE_SCORE", "75")
+        ),
+        suspicious_abuse_score=int(
+            os.getenv("QUALIFICATION_SUSPICIOUS_ABUSE_SCORE", "25")
+        ),
+        malicious_vt_detections=int(
+            os.getenv("QUALIFICATION_MALICIOUS_VT_DETECTIONS", "3")
+        ),
+        suspicious_vt_detections=int(
+            os.getenv("QUALIFICATION_SUSPICIOUS_VT_DETECTIONS", "1")
+        ),
+        rule_id=os.getenv("QUALIFICATION_RULE_ID", "R-IOC-01"),
+        rule_version=os.getenv("QUALIFICATION_RULE_VERSION", "1.0"),
+    )
 
 
 def _now() -> str:
