@@ -34,7 +34,7 @@ arch="$(uname -m)"
 . /etc/os-release
 log "système : ${PRETTY_NAME:-inconnu}"
 
-# 2. Docker (procédure officielle : https://docs.docker.com/engine/install/debian/)
+# 2. Docker (procédure officielle : https://docs.docker.com/engine/install/debian/ ou /ubuntu/ selon ID)
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
     log "Docker déjà installé : $(docker --version)"
 else
@@ -42,9 +42,9 @@ else
     apt-get update
     apt-get install -y ca-certificates curl
     install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+    curl -fsSL https://download.docker.com/linux/${ID}/gpg -o /etc/apt/keyrings/docker.asc
     chmod a+r /etc/apt/keyrings/docker.asc
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian ${VERSION_CODENAME} stable" \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/${ID} ${VERSION_CODENAME} stable" \
         > /etc/apt/sources.list.d/docker.list
     apt-get update
     apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
