@@ -50,6 +50,26 @@ def _configured_path(name: str) -> Path | None:
     return path if path.is_absolute() else (PIPELINE_DIR.parent / path).resolve()
 
 
+def _configure_logging() -> None:
+    """Configure le journal du pipeline dans le fichier défini par LOG_FILE."""
+    configured_log_file = os.getenv("LOG_FILE")
+    log_path = (
+        Path(configured_log_file)
+        if configured_log_file
+        else PIPELINE_DIR / "logs" / "pipeline.log"
+    )
+    if not log_path.is_absolute():
+        log_path = (PIPELINE_DIR.parent / log_path).resolve()
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+
+    logging.basicConfig(
+        level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        handlers=[logging.FileHandler(log_path, encoding="utf-8")],
+        force=True,
+    )
+
+
 def build_database_payload(normalized_events: list[dict[str, Any]]) -> dict[str, Any]:
     """Build the versioned payload exchanged with the database adapter."""
     return {
@@ -74,9 +94,15 @@ def process_once(log_path: Path, offset_path: Path, service: Any) -> int:
     """Process the newly available log entries and return the record count."""
     # Le lecteur avance l'offset uniquement sur les lignes complètes afin de
     # pouvoir reprendre proprement après un redémarrage.
+    LOGGER.info("Lecture du journal Cowrie %s", _display_path(log_path))
     print("\n--- Lecture Cowrie ---")
-    events = read_new_events(log_path, offset_path)
+    try:
+        events = read_new_events(log_path, offset_path)
+    except OSError:
+        LOGGER.exception("Impossible de lire le journal Cowrie %s", _display_path(log_path))
+        raise
     if not events:
+        LOGGER.info("Aucun nouvel événement Cowrie")
         print("Aucun nouvel événement.")
         return 0
 
@@ -84,6 +110,11 @@ def process_once(log_path: Path, offset_path: Path, service: Any) -> int:
     normalized_events = extract_events(events)
     enrich_records(normalized_events, service)
     payload = build_database_payload(normalized_events)
+    LOGGER.info(
+        "%d événement(s) lu(s), %d record(s) extrait(s)",
+        len(events),
+        len(normalized_events),
+    )
     print(f"{len(events)} événement(s) lu(s), {len(normalized_events)} record(s) à transmettre.")
 
     print("\n--- Payload pour la base de données ---")
@@ -130,11 +161,9 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    _configure_logging()
+    LOGGER.info("Démarrage du pipeline")
     service = initialize_service()
-    logging.basicConfig(
-        level=os.getenv("LOG_LEVEL", "INFO"),
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
 
     if not args.log_path.exists():
         LOGGER.error("Fichier Cowrie introuvable : %s", _display_path(args.log_path))
@@ -149,6 +178,7 @@ def main() -> int:
         while True:
             process_once(args.log_path, args.offset_path, service)
             if args.once:
+                LOGGER.info("Arrêt du pipeline après un traitement")
                 return 0
             time.sleep(poll_interval)
     except KeyboardInterrupt:
