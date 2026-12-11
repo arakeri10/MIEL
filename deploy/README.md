@@ -5,6 +5,7 @@
 | [miel.sh](miel.sh) | point d'entrée unique : démarrer, arrêter, état, logs, sauvegarde, restauration, migration, mise à jour, diagnostic |
 | [install-pi.sh](install-pi.sh) | installation sur Raspberry Pi 5 : Docker, vérification du `.env`, service systemd, démarrage |
 | [systemd/miel.service](systemd/miel.service) | démarrage de la stack au boot du Pi (installé par `install-pi.sh`) |
+| [systemd/miel-rapport.service](systemd/miel-rapport.service) + [.timer](systemd/miel-rapport.timer) | rapport journalier de la veille, chaque jour à 06:00, dans `reports/` (installés par `install-pi.sh`) |
 
 Toutes les commandes se lancent depuis la racine du dépôt. Sous Windows, utiliser **Git Bash** (`bash deploy/miel.sh ...`).
 
@@ -34,7 +35,16 @@ sudo deploy/install-pi.sh
 
 Exposition de Cowrie : par défaut `127.0.0.1:2222/2223`. Sur le Pi seulement, et si le responsable réseau l'a validé : `COWRIE_BIND_ADDR=0.0.0.0`, `COWRIE_SSH_PORT=22`, `COWRIE_TELNET_PORT=23` dans `.env`. Le vrai `sshd` du Pi doit alors être déplacé sur un autre port **avant** (le script s'arrête si le port 22 est occupé).
 
-> État : `install-pi.sh` et `miel.service` n'ont pas encore été exécutés sur le Pi. Les images utilisées existent en arm64 (Cowrie figé par digest multi-arch, `postgres:17`, `grafana/grafana:13.3.0`, `python:3.12-slim`).
+Rapport journalier : `install-pi.sh` crée le venv `.venv` et active `miel-rapport.timer`.
+
+```bash
+systemctl list-timers miel-rapport.timer    # prochain déclenchement
+sudo systemctl start miel-rapport           # rapport de la veille, tout de suite
+scripts/rapport_journalier.sh --date 2026-12-09   # rapport d'un jour donné
+journalctl -u miel-rapport                  # journal (aussi dans logs/rapport_journalier.log)
+```
+
+> État : stack et `miel.service` déployés et validés sur le Raspberry Pi avec `install-pi.sh`. Le timer `miel-rapport` (ajouté le 10/12/2026) s'installe en relançant `sudo deploy/install-pi.sh`. Les images utilisées existent en arm64 (Cowrie figé par digest multi-arch, `postgres:17`, `grafana/grafana:13.3.0`, `python:3.12-slim`).
 
 ## Healthchecks
 

@@ -17,7 +17,7 @@ Un dossier par étape, sous `app/` à la racine du dépôt :
 | `app/database/database.py` | payload versionné transmis à l'adaptateur PostgreSQL |
 | `app/database/connection.py` | connexion PostgreSQL (`POSTGRES_*`, compte `miel_app`), reconnexion après coupure |
 | `app/database/writer.py` | adaptateur : écrit le payload dans `sessions`, `events`, `observables`, `behavioral_artifacts` |
-| `app/reporting/` | réservé aux rapports (format à choisir) |
+| `app/reporting/` | rapport journalier en Markdown (`python -m app.reporting [--date AAAA-MM-JJ]`), écrit dans `reports/` ; planifié à 06:00 par le timer systemd `miel-rapport` |
 
 ## Utilisation
 
