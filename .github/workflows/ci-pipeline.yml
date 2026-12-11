@@ -19,6 +19,7 @@ jobs:
       - name: Vérifier la qualité du code (lint)
         uses: astral-sh/ruff-action@v3
         with:
+          version: "0.17.7"   # figée : une nouvelle version de ruff peut ajouter des règles
           args: "check"
           src: "app tests demo"
 

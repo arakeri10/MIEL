@@ -33,3 +33,10 @@ grafana-data/
 *.egg-info/
 .pytest_cache/
 exports/
+
+# Sauvegardes (données d attaque : jamais dans Git)
+backups/
+
+# Exports et rapports générés à l'exécution (runtime)
+logs-export/
+reports/

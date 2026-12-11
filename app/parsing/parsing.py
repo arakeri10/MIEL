@@ -2,9 +2,13 @@
 
 import hashlib
 import json
+import logging
 import re
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
+
+LOGGER = logging.getLogger(__name__)
+LOGGER.addHandler(logging.NullHandler())
 
 
 def _display_path(path: Path) -> str:
@@ -16,9 +20,10 @@ def load_offset(offset_path: Path) -> int:
     """Lit l'offset, ou reprend à zéro s'il est absent ou invalide."""
     try:
         offset = int(Path(offset_path).read_text().strip())
-        print("offset chargé depuis", _display_path(offset_path), ":", offset, "octets")
+        LOGGER.debug("Offset chargé depuis %s : %d octets", _display_path(offset_path), offset)
         return max(0, offset)
     except (FileNotFoundError, ValueError):
+        LOGGER.info("Aucun offset valide dans %s ; reprise à zéro", _display_path(offset_path))
         print("aucun offset valide trouvé dans", _display_path(offset_path), ", démarrage à 0")
         return 0
 
@@ -35,31 +40,51 @@ def save_offset(offset: int, offset_path: Path, *, announce: bool = True) -> Non
 
 
 def read_new_events(log_path: Path, offset_path: Path) -> list[dict]:
-    """Lit les lignes complètes depuis le dernier offset sauvegardé."""
+    """Lit les lignes complètes depuis le dernier offset sauvegardé et sauvegarde le nouvel offset."""
+    events, _, _ = _read_events(log_path, offset_path, save=True)
+    return events
+
+
+def read_new_batch(
+    log_path: Path, offset_path: Path, max_lines: int | None = None
+) -> tuple[list[dict], int, int]:
+    """Comme read_new_events, mais SANS sauvegarder l'offset.
+
+    Renvoie (événements, offset de départ, nouvel offset) : l'appelant sauvegarde l'offset avec
+    save_offset() seulement une fois les événements écrits en base, pour ne rien
+    perdre si la base est indisponible. max_lines limite la taille du lot.
+    """
+    return _read_events(log_path, offset_path, save=False, max_lines=max_lines)
+
+
+def _read_events(
+    log_path: Path, offset_path: Path, *, save: bool, max_lines: int | None = None
+) -> tuple[list[dict], int, int]:
     log_path = Path(log_path)
-    offset = load_offset(offset_path)
+    offset = start_offset = load_offset(offset_path)
     events: list[dict] = []
     lines_read = 0
     invalid_lines = 0
 
-    print("Fichier :", _display_path(log_path), "- offset :", offset, "octets")
-
     with log_path.open("rb") as log_file:
         if offset > log_path.stat().st_size:
+            LOGGER.warning("Journal Cowrie tronqué ou renouvelé ; offset remis à zéro")
             print("fichier tronqué ou renouvelé, offset remis à 0")
             offset = 0
 
         log_file.seek(offset)
-        while True:
+        while max_lines is None or lines_read < max_lines:
             line = log_file.readline()
             if not line.endswith(b"\n"):
                 if line:
+                    LOGGER.info("Ligne JSONL incomplète ; elle sera relue au prochain passage")
                     print("ligne incomplète ignorée (sera relue plus tard) :", line)
                 break
 
             offset += len(line)
             lines_read += 1
-            save_offset(offset, offset_path, announce=False)
+            if save:
+                save_offset(offset, offset_path, announce=False)
 
             text = line.decode("utf-8", errors="replace").strip()
             if not text:
@@ -68,23 +93,30 @@ def read_new_events(log_path: Path, offset_path: Path) -> list[dict]:
                 event = json.loads(text)
             except json.JSONDecodeError:
                 invalid_lines += 1
+                LOGGER.warning("Ligne JSON invalide ignorée à l'offset %d octets", offset)
                 print("Ligne JSON invalide ignorée (fin à l'offset", offset, "octets) :", text)
                 continue
             if isinstance(event, dict):
                 events.append(event)
+            else:
+                LOGGER.warning("Valeur JSON non objet ignorée à l'offset %d octets", offset)
 
-    print("offset sauvegardé dans", _display_path(offset_path), ":", offset, "octets")
-    print(
-        "Lecture terminée",
-        lines_read,
-        "lignes,",
-        len(events),
-        "événements,",
-        invalid_lines,
-        "lignes invalides, offset final",
-        offset,
-    )
-    return events
+    # Journalisé uniquement s'il y a du nouveau (ou des lignes invalides) : un tour de
+    # boucle à vide reste silencieux. Le récapitulatif périodique est assuré par la
+    # boucle principale (SUMMARY_INTERVAL_SECONDS dans app/__main__.py).
+    if lines_read or invalid_lines:
+        LOGGER.info(
+            "Lecture Cowrie terminée : lignes=%d événements=%d JSON_invalides=%d offset=%d",
+            lines_read,
+            len(events),
+            invalid_lines,
+            offset,
+        )
+    else:
+        LOGGER.debug("Lecture Cowrie terminée : aucune nouvelle ligne (offset=%d)", offset)
+    if save:
+        LOGGER.debug("Offset sauvegardé dans %s : %d octets", _display_path(offset_path), offset)
+    return events, start_offset, offset
 
 
 _URL_PATTERN = re.compile(r"https?://[^\s\"'<>;&|)`$]+", re.IGNORECASE)

@@ -1,0 +1,16 @@
+# Les fichiers lus par des conteneurs ou des machines Linux (Raspberry Pi) doivent
+# garder des fins de ligne LF, même quand le dépôt est cloné sous Windows
+# (sinon : "env: 'bash\r': No such file or directory" à l'init de PostgreSQL).
+* text=auto
+*.sh       text eol=lf
+*.service  text eol=lf
+*.timer    text eol=lf
+*.sql      text eol=lf
+*.yml      text eol=lf
+*.yaml     text eol=lf
+Dockerfile text eol=lf
+.env.example text eol=lf
+
+*.pptx binary
+*.pdf  binary
+*.png  binary

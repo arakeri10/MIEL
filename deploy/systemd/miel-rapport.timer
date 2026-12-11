@@ -1,0 +1,13 @@
+# Déclenche miel-rapport.service chaque jour à 06:00 (heure locale du Pi).
+# Persistent=true : si le Pi était éteint à 06:00, le rapport est produit au démarrage.
+# État : systemctl list-timers miel-rapport.timer
+[Unit]
+Description=MIEL rapport journalier (06:00)
+
+[Timer]
+OnCalendar=*-*-* 06:00:00
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
