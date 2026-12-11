@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
         day = args.date or (datetime.now(tz).date() - timedelta(days=1))
         with connect_readonly(config) as conn:
             result = generate_report(conn, day, args.output_dir or config.output_dir, tz, config.top_n)
-    except Exception as exc:  # cron : une ligne de log exploitable plutôt qu'une trace brute
+    except Exception as exc:  # noqa: BLE001 — timer : une ligne de log exploitable plutôt qu'une trace brute
         LOGGER.error("échec du rapport journalier : %s: %s", type(exc).__name__, exc)
         return 1
     level = logging.INFO if result.duration_s < TARGET_SECONDS else logging.WARNING

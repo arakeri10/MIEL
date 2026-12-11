@@ -150,7 +150,7 @@ def test_cache_survives_process_restart():
     env = dict(os.environ, PYTHONPATH=REPO_ROOT, PYTHONDONTWRITEBYTECODE="1")
     proc = subprocess.run(
         [sys.executable, "-c", _WRITER_SCRIPT, DSN, "virustotal", "sha256", value],
-        capture_output=True, text=True, env=env, timeout=60,
+        capture_output=True, text=True, env=env, timeout=60, check=False,
     )
     assert proc.returncode == 0, proc.stderr
     print(proc.stdout.strip())  # preuve : le processus A a écrit puis est mort

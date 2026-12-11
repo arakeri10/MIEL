@@ -12,7 +12,6 @@ from unittest.mock import Mock
 
 from app.enrichment.enrichment import (
     EnrichmentService,
-    InMemoryEnrichmentCache,
     PostgresEnrichmentCache,
     RateLimiter,
 )

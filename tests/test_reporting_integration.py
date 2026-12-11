@@ -20,7 +20,7 @@ TZ = ZoneInfo("Europe/Paris")
 def conn():
     try:
         connection = connect_readonly(load_config())
-    except Exception as exc:  # poste de dev sans la stack : test ignoré
+    except Exception as exc:  # noqa: BLE001 — poste de dev sans la stack : test ignoré
         pytest.skip(f"base MIEL injoignable : {type(exc).__name__}")
     yield connection
     connection.close()

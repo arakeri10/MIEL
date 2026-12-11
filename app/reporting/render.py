@@ -91,15 +91,15 @@ def render_report(data: dict[str, Any], day: date, start: datetime, end: datetim
         f"- Généré le : {fmt_dt(generated_at, tz)} ({tz.key})",
         f"- Instantané de la base : {fmt_dt(data['snapshot_at'], tz)}",
         "- Source : PostgreSQL `miel`, compte applicatif en transaction lecture seule",
-        f"- Durée de génération (collecte + mise en forme) : {duration_s:.2f} s "
-        f"(cible < {TARGET_SECONDS} s, CdC §1.2 et §8)",
+        (f"- Durée de génération (collecte + mise en forme) : {duration_s:.2f} s "
+        f"(cible < {TARGET_SECONDS} s, CdC §1.2 et §8)"),
         "",
     ]
     if cur["events"] == 0:
         out += [
-            "> **Aucun événement collecté sur cette période.** Dernier événement en base "
+            ("> **Aucun événement collecté sur cette période.** Dernier événement en base "
             f"avant la fin de la période : {fmt_dt(data['last_event_before_end'], tz)}. "
-            "Vérifier la disponibilité du honeypot et du pipeline (trou de collecte possible).",
+            "Vérifier la disponibilité du honeypot et du pipeline (trou de collecte possible)."),
             "",
         ]
 
@@ -125,10 +125,10 @@ def render_report(data: dict[str, Any], day: date, start: datetime, end: datetim
     iocs = data["new_iocs"]
     by_class = {c: sum(1 for i in iocs if i["classification"] == c) for c in ("malicious", "suspicious")}
     out += ["", f"## {SECTION_TITLES[1]}", "",
-            f"{cur['new_observables']} observable(s) vu(s) pour la première fois ; "
+            (f"{cur['new_observables']} observable(s) vu(s) pour la première fois ; "
             f"{len(iocs)} qualifié(s) en IoC (malicious : {by_class['malicious']}, "
             f"suspicious : {by_class['suspicious']}). Dernière qualification connue de chaque "
-            "observable ; règle et valeurs d'enrichissement indiquées (CdC §8, qualification).",
+            "observable ; règle et valeurs d'enrichissement indiquées (CdC §8, qualification)."),
             ""]
     out += table(["Classification", "Type", "Valeur", "Règle", "Motif", "Preuves", "Première vue"], [
         [i["classification"], i["type"], code(i["value"]), f"{i['rule_id']} v{i['rule_version']}",
@@ -138,8 +138,8 @@ def render_report(data: dict[str, Any], day: date, start: datetime, end: datetim
     # 3. Principaux attaquants
     attackers = data["top_attackers"]
     out += ["", f"## {SECTION_TITLES[2]}", "",
-            f"Top {len(attackers)} des adresses sources par nombre de sessions "
-            "(score AbuseIPDB et pays issus du cache d'enrichissement).", ""]
+            (f"Top {len(attackers)} des adresses sources par nombre de sessions "
+            "(score AbuseIPDB et pays issus du cache d'enrichissement)."), ""]
     out += table(["#", "IP source", "Sessions", "Événements", "Connexions réussies", "Échecs",
                   "Commandes", "Pays", "Score AbuseIPDB", "Qualification"], [
         [n, code(a["ip"]), a["sessions"], a["events"], a["login_success"], a["login_failed"],
@@ -162,10 +162,10 @@ def render_report(data: dict[str, Any], day: date, start: datetime, end: datetim
     files, downloads = data["files"], data["download_events"]
     detected = [f for f in files if (f["vt_malicious"] or 0) > 0]
     out += ["", f"## {SECTION_TITLES[3]}", "",
-            f"Événements de transfert de fichiers : {sum(downloads.values())} "
+            (f"Événements de transfert de fichiers : {sum(downloads.values())} "
             f"({', '.join(f'{k}={v}' for k, v in downloads.items()) or 'aucun'}). "
             f"Empreintes et URL vues dans la journée : {len(files)}, dont "
-            f"**{len(detected)} détectée(s) malveillante(s) par VirusTotal**.", ""]
+            f"**{len(detected)} détectée(s) malveillante(s) par VirusTotal**."), ""]
     if files:
         out += table(["Type", "Empreinte / URL", "Origine (événement Cowrie)", "VT malicious",
                       "VT suspicious", "Statut VT", "Qualification"], [
@@ -188,20 +188,20 @@ def render_report(data: dict[str, Any], day: date, start: datetime, end: datetim
              q["max_attempts"], q["older_than_24h"]] for q in queue])
     else:
         out += ["File d'enrichissement vide : aucun observable en attente."]
-    out += ["", "Couverture de l'enrichissement des observables vus dans la journée "
-            "(couples observable × fournisseur attendu) :", ""]
+    out += ["", ("Couverture de l'enrichissement des observables vus dans la journée "
+            "(couples observable × fournisseur attendu) :"), ""]
     if coverage:
         expected = sum(c["expected"] for c in coverage)
         ok = sum(c["final"] + c["pending_recent"] for c in coverage)
         out += table(["Type", "Attendus", "État final", "En file < 24 h", "En file ≥ 24 h", "Sans état"], [
             [c["type"], c["expected"], c["final"], c["pending_recent"], c["pending_old"], c["missing"]]
             for c in coverage])
-        out += ["", f"Taux conforme (état final ou en file < 24 h) : {ok}/{expected} "
-                f"= {ok / expected * 100:.1f} % (cible 100 %, CdC §8)."]
+        out += ["", (f"Taux conforme (état final ou en file < 24 h) : {ok}/{expected} "
+                f"= {ok / expected * 100:.1f} % (cible 100 %, CdC §8).")]
     else:
         out += ["_Aucun observable éligible dans la journée._"]
-    out += ["", "Quota d'API consommé dans la journée (résultats reçus ; minorant, le cache ne "
-            "garde que le dernier résultat par observable) :", ""]
+    out += ["", ("Quota d'API consommé dans la journée (résultats reçus ; minorant, le cache ne "
+            "garde que le dernier résultat par observable) :"), ""]
     out += table(["Fournisseur", "Résultats reçus", "Quota journalier", "Part du quota"], [
         [provider, data["api_results"].get(provider, 0), quota,
          f"{data['api_results'].get(provider, 0) / quota * 100:.1f} %"]
@@ -217,6 +217,6 @@ def render_report(data: dict[str, Any], day: date, start: datetime, end: datetim
         out += ["", "_Aucune donnée la veille : variations relatives non calculables (n/a)._"]
 
     out += ["", "---", "",
-            "_Rapport généré automatiquement par `app.reporting` (EF-09). "
-            "Mots de passe capturés uniquement masqués (EF-26)._", ""]
+            ("_Rapport généré automatiquement par `app.reporting` (EF-09). "
+            "Mots de passe capturés uniquement masqués (EF-26)._"), ""]
     return "\n".join(out)

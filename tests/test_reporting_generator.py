@@ -6,12 +6,17 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from test_reporting_render import sample_data
 
 from app.reporting import __main__ as cli
 from app.reporting import config as config_mod
 from app.reporting import generator
-from app.reporting.generator import ReportResult, day_bounds, generate_report, report_filename
-from test_reporting_render import sample_data
+from app.reporting.generator import (
+    ReportResult,
+    day_bounds,
+    generate_report,
+    report_filename,
+)
 
 TZ = ZoneInfo("Europe/Paris")
 
