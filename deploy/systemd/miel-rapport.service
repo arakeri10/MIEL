@@ -1,0 +1,17 @@
+# Génère le rapport journalier MIEL (EF-09) : rapport de la veille dans reports/.
+# Lancé chaque jour par miel-rapport.timer ; à la demande : sudo systemctl start miel-rapport
+# Installé par deploy/install-pi.sh, qui remplace @MIEL_DIR@ et @MIEL_USER@.
+#
+# Tourne sur l'hôte (venv .venv du dépôt) : l'utilisateur doit être dans le groupe
+# docker, car l'adresse du conteneur PostgreSQL est lue avec "docker inspect".
+[Unit]
+Description=MIEL rapport journalier
+Requires=docker.service
+After=docker.service miel.service
+
+[Service]
+Type=oneshot
+User=@MIEL_USER@
+WorkingDirectory=@MIEL_DIR@
+ExecStart=@MIEL_DIR@/scripts/rapport_journalier.sh
+TimeoutStartSec=300

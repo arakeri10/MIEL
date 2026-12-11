@@ -11,6 +11,7 @@
 #   3. ajoute l'utilisateur appelant au groupe docker ;
 #   4. vérifie le .env (présent, sans CHANGE_ME) ;
 #   5. installe et active le service systemd miel (démarrage au boot) ;
+#      puis le venv .venv et le timer miel-rapport (rapport journalier à 06:00) ;
 #   6. démarre la stack.
 #
 # Ne touche PAS à la configuration réseau ni au sshd du Pi : l'exposition de
@@ -85,6 +86,21 @@ sed "s|@MIEL_DIR@|$REPO_DIR|g" deploy/systemd/miel.service > /etc/systemd/system
 systemctl daemon-reload
 systemctl enable miel.service
 log "service miel installé et activé au démarrage."
+
+# 5b. Rapport journalier : venv Python sur l'hôte + timer systemd (06:00)
+if [[ ! -x .venv/bin/python ]]; then
+    log "création du venv Python pour le rapport journalier..."
+    apt-get install -y python3-venv
+    sudo -u "$TARGET_USER" python3 -m venv .venv
+fi
+sudo -u "$TARGET_USER" .venv/bin/pip install --quiet -r requirements.txt
+for unit in miel-rapport.service miel-rapport.timer; do
+    sed -e "s|@MIEL_DIR@|$REPO_DIR|g" -e "s|@MIEL_USER@|$TARGET_USER|g" \
+        "deploy/systemd/$unit" > "/etc/systemd/system/$unit"
+done
+systemctl daemon-reload
+systemctl enable --now miel-rapport.timer
+log "timer miel-rapport activé (rapport de la veille chaque jour à 06:00, dans reports/)."
 
 # 6. Démarrage
 log "construction et démarrage de la stack (plusieurs minutes au premier lancement)..."
