@@ -4,7 +4,7 @@
 *Architecture honeypot et pipeline automatisé d'extraction, d'enrichissement et de visualisation
 de Cyber Threat Intelligence (CTI)*
 
-> Version 1.4 (édition allégée) — Projet PPE, ECE Paris 2026-2027.
+> Version 1.4 (édition allégée) — Projet étudiant, 2026-2027.
 > Ce fichier est la version Markdown du cahier des charges, destinée au dépôt et à l'assistant.
 > **Il fait foi** en cas de contradiction avec les autres documents du projet.
 > La figure 1 (architecture logique) n'est pas reproduite ici : voir `docs/architecture.md`

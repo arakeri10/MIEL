@@ -1,7 +1,7 @@
 # MIEL — Analyse RGPD (ENF-24)
 
 Analyse courte du traitement de données personnelles réalisé par le honeypot MIEL
-(PPE ECE ING4). Elle s'appuie sur l'existant : cahier des charges (`docs/cahier-des-charges.md`,
+(projet étudiant). Elle s'appuie sur l'existant : cahier des charges (`docs/cahier-des-charges.md`,
 ENF-01, ENF-07, EF-04, EF-08, §5), `docs/CONTEXTE.md` §7, schéma `postgres/migrations/`,
 clients CTI `app/enrichment/API/`.
 
